@@ -181,6 +181,11 @@ const homeTab = initHomeTab({
   getRecords: () => currentRows,
   canInterview: () => tabInterview && !tabInterview.classList.contains("hidden"),
   onStartInterview: startInterviewOn,
+  getFeatures: () => appConfig.features || {},
+  onStartMock(set, mode) {
+    activateView("interview");
+    interviewTab?.startMock(set, mode);
+  },
   onStudy(topicName) {
     activateView("study");
     studyTab.open(topicName);
@@ -1206,6 +1211,7 @@ for (const [id, key] of [["setFeatCompare", "compare"], ["setFeatMock", "mockExa
       await setDoc(doc(db, "config", "app"), { features, updatedAt: serverTimestamp() }, { merge: true });
       appConfig.features = features;
       interviewTab?.setFeatures(features);
+      homeTab.refresh();
       adminSaved.textContent = on ? "켰습니다 · 모든 계정에 적용됩니다" : "껐습니다";
       adminSaved.classList.remove("hidden");
       setTimeout(() => adminSaved.classList.add("hidden"), 3000);

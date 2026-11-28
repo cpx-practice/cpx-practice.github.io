@@ -1933,3 +1933,7 @@ html { scrollbar-gutter: stable; }
 /* 모의고사 결과 요약 */
 .iv-mock-summary { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; font-size: 0.9rem; line-height: 1.6; }
 .iv-mock-summary ol { margin: 4px 0 4px 18px; padding: 0; }
+
+/* 홈: 시험 대비 모의고사 칸 */
+.home-mock { border-left: 4px solid var(--accent); }
+.home-mock h3 { margin: 0 0 4px; }

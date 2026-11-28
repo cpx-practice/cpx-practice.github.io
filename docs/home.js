@@ -51,7 +51,7 @@ function daysUntil(dateStr) {
   return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
 }
 
-export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken } = {}) {
+export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken, getFeatures, onStartMock } = {}) {
   const body = $("homeBody");
   if (!body) return { refresh() {} };
   let topics = [];
@@ -240,7 +240,19 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
         : `<p class="hint">기록 없음</p>`) +
       `</div>`;
 
-    body.innerHTML = hero + `<div class="home-grid">${progress}${trend}${next}${recentList}</div>`;
+    // --- 시험 대비 모의고사 (실험 기능 — 관리자가 켜야 보인다. 학기말 시험용 일시 기능) ---
+    const mockCard =
+      canIv && getFeatures && getFeatures().mockExam
+        ? `<div class="panel home-mock">` +
+          `<h3>ICM 대비 모의고사</h3>` +
+          `<p class="hint">시험 범위 10개 주제 중 2문제를 무작위로 뽑아 연달아 면담합니다. 끝나면 두 문제의 점수와 자주 깎인 항목을 한 번에 보여 줍니다.</p>` +
+          `<div class="home-actions">` +
+          `<button type="button" class="btn primary" data-act="mock" data-mode="answer">정답 질환으로</button>` +
+          `<button type="button" class="btn ghost" data-act="mock" data-mode="differential">감별부터 (주호소만 같음)</button>` +
+          `</div></div>`
+        : "";
+
+    body.innerHTML = hero + mockCard + `<div class="home-grid">${progress}${trend}${next}${recentList}</div>`;
   }
 
   body.addEventListener("click", (e) => {
@@ -251,6 +263,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     else if (act === "start") onStartInterview && onStartInterview(el.dataset.topic);
     else if (act === "study") onStudy && onStudy(el.dataset.topic);
     else if (act === "goto") goto && goto(el.dataset.view);
+    else if (act === "mock") onStartMock && onStartMock("icm", el.dataset.mode);
     else if (act === "own-key") {
       // 면담 탭의 "AI 변경"(키 입력 화면)을 연다.
       goto && goto("interview");

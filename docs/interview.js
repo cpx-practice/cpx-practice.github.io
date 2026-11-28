@@ -773,8 +773,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       topics: ["기분 변화", "두근거림", "기침", "붉은색 소변", "소변량변화(다뇨증)", "체중 감소", "구토", "목통증/허리통증", "월경이상", "쉽게 멍이 듦"],
     },
   };
-  const mockWrap = $("ivMockWrap");
-  const mockSelect = $("ivMock");
   function pickMockTopic() {
     const used = new Set((mock?.results || []).map((r) => r.topic));
     const pool = mock?.set ? EXAM_SETS[mock.set].topics : [...topicSelect.options].map((o) => o.value);
@@ -1181,16 +1179,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     startErr.classList.add("hidden");
     startAlt.classList.add("hidden");
     const btn = $("btnStartInterview");
-    // 모의고사 시작 — 첫 문제도 무작위 주제로 고르고, 시작 화면의 선택은 한 번만 쓴다.
-    const mockPick = mockSelect ? mockSelect.value : "0";
-    if (!mock && mockPick !== "0" && getFeatures && getFeatures().mockExam) {
-      // "icm:answer" → ICM 세트, 정답 질환으로 / "icm:differential" → 주호소만 같고 진단은 무작위 / 숫자 → 전체 주제에서 무작위 N문제
-      const [set, mode] = mockPick.split(":");
-      mock = EXAM_SETS[set] ? { total: EXAM_SETS[set].count, results: [], set, mode } : { total: Number(mockPick), results: [] };
-      mockSelect.value = "0";
-      topicSelect.value = pickMockTopic();
-      topicSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    }
     btn.disabled = true;
     try {
       const payload = { topic: topicSelect.value || undefined };
@@ -1482,9 +1470,24 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   }
   topicSelect.addEventListener("change", loadScenarios);
   return {
-    setFeatures(f) {
-      mockWrap?.classList.toggle("hidden", !(f && f.mockExam));
-      if (!(f && f.mockExam) && mockSelect) mockSelect.value = "0";
+    setFeatures() {
+      /* 모의고사는 홈 화면에서 시작한다 (home.js) — 면담 탭에는 따로 보일 것이 없다 */
+    },
+    /**
+     * 홈 화면의 모의고사 버튼 — set: "icm", mode: "answer"(정답 질환으로) | "differential"(감별부터).
+     * 면담이 진행 중이면 시작하지 않고 false 를 돌려준다(진행 중인 면담을 날리지 않게).
+     */
+    startMock(set, mode) {
+      if (!EXAM_SETS[set] || !(getFeatures && getFeatures().mockExam)) return false;
+      if (systemPrompt) {
+        alert("진행 중인 면담이 있습니다. 먼저 면담을 마치거나 나간 뒤 모의고사를 시작해 주세요.");
+        return false;
+      }
+      mock = { total: EXAM_SETS[set].count, results: [], set, mode: mode === "answer" ? "answer" : "differential" };
+      topicSelect.value = pickMockTopic();
+      topicSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      $("btnStartInterview").click();
+      return true;
     },
     setAdmin(on) {
       adminOn = !!on;
