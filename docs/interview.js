@@ -764,12 +764,22 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // ---------------- 모의고사 (실험 기능 — 관리자가 켜야 시작 화면에 보인다) ----------------
   // 무작위 주제를 정한 수만큼 연달아 면담하고, 끝나면 평균과 자주 깎인 항목을 한 번에 보여 준다.
   // 시간 제한은 시작 화면의 "시간 제한"을 그대로 쓴다. 같은 모의고사 안에서는 주제가 겹치지 않게 고른다.
-  let mock = null; // { total, results: [{ topic, total, marks }] }
+  let mock = null; // { total, results: [{ topic, total, marks }], set?, mode? }
+  // 시험 대비 문제 세트 — 주제 이름은 공부 자료 목록(study/index.json)의 이름과 같다.
+  // 정답 질환은 서버(cpx-worker src/scenarioPick.js EXAM_SETS)가 갖고 있다 — 여기에는 주제만 둔다.
+  const EXAM_SETS = {
+    icm: {
+      count: 2,
+      topics: ["기분 변화", "두근거림", "기침", "붉은색 소변", "소변량변화(다뇨증)", "체중 감소", "구토", "목통증/허리통증", "월경이상", "쉽게 멍이 듦"],
+    },
+  };
   const mockWrap = $("ivMockWrap");
   const mockSelect = $("ivMock");
   function pickMockTopic() {
     const used = new Set((mock?.results || []).map((r) => r.topic));
-    const opts = [...topicSelect.options].map((o) => o.value).filter((v) => v && !used.has(v));
+    const pool = mock?.set ? EXAM_SETS[mock.set].topics : [...topicSelect.options].map((o) => o.value);
+    const have = new Set([...topicSelect.options].map((o) => o.value));
+    const opts = pool.filter((v) => v && have.has(v) && !used.has(v));
     return opts.length ? opts[Math.floor(Math.random() * opts.length)] : "";
   }
   function mockNextHtml(record, topic) {
@@ -784,7 +794,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const avg = scored.length ? Math.round(scored.reduce((s, r) => s + r.total, 0) / scored.length) : null;
     const weak = weakItems(mock.results, { n: mock.total, min: 2 }).slice(0, 3);
     const html =
-      `<div class="iv-mock-summary"><b>모의고사 결과</b> ${mock.total}문제${avg !== null ? ` · 평균 ${avg}점` : ""}` +
+      `<div class="iv-mock-summary"><b>모의고사 결과</b>${mock.set ? ` (${mock.set.toUpperCase()} · ${mock.mode === "answer" ? "정답 질환" : "감별부터"})` : ""} ${mock.total}문제${avg !== null ? ` · 평균 ${avg}점` : ""}` +
       `<ol>${mock.results.map((r) => `<li>${esc(r.topic)} ${r.total ?? "-"}점</li>`).join("")}</ol>` +
       (weak.length ? `<div>자주 깎인 항목: ${weak.map((w) => `${esc(w.label)} ${Math.round(w.ratio * 100)}%`).join(", ")}</div>` : "") +
       `</div><div class="iv-next"><button type="button" class="btn small" data-again="">무작위로 새 면담</button></div>`;
@@ -1172,8 +1182,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     startAlt.classList.add("hidden");
     const btn = $("btnStartInterview");
     // 모의고사 시작 — 첫 문제도 무작위 주제로 고르고, 시작 화면의 선택은 한 번만 쓴다.
-    if (!mock && mockSelect && Number(mockSelect.value) > 0 && getFeatures && getFeatures().mockExam) {
-      mock = { total: Number(mockSelect.value), results: [] };
+    const mockPick = mockSelect ? mockSelect.value : "0";
+    if (!mock && mockPick !== "0" && getFeatures && getFeatures().mockExam) {
+      // "icm:answer" → ICM 세트, 정답 질환으로 / "icm:differential" → 주호소만 같고 진단은 무작위 / 숫자 → 전체 주제에서 무작위 N문제
+      const [set, mode] = mockPick.split(":");
+      mock = EXAM_SETS[set] ? { total: EXAM_SETS[set].count, results: [], set, mode } : { total: Number(mockPick), results: [] };
       mockSelect.value = "0";
       topicSelect.value = pickMockTopic();
       topicSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1181,6 +1194,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     btn.disabled = true;
     try {
       const payload = { topic: topicSelect.value || undefined };
+      // 모의고사 세트 — "정답 질환으로"면 서버가 세트에 정해 둔 시나리오로 연다.
+      if (mock?.set) {
+        payload.examSet = mock.set;
+        payload.examMode = mock.mode;
+      }
       // 관리자 점검용 시나리오 지정 (서버가 관리자일 때만 받는다)
       if (adminOn && topicSelect.value && scenarioSelect && scenarioSelect.value) payload.scenarioId = scenarioSelect.value;
       // 지정은 이번 면담 한 번만 쓴다 — 다음 면담은 다시 무작위로 시작한다.
