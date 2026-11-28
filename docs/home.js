@@ -51,7 +51,7 @@ function daysUntil(dateStr) {
   return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
 }
 
-export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken, getFeatures, onStartMock } = {}) {
+export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet } = {}) {
   const body = $("homeBody");
   if (!body) return { refresh() {} };
   let topics = [];
@@ -249,6 +249,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           `<div class="home-actions">` +
           `<button type="button" class="btn primary" data-act="mock" data-mode="answer">정답 질환으로</button>` +
           `<button type="button" class="btn ghost" data-act="mock" data-mode="differential">감별부터 (주호소만 같음)</button>` +
+          `<button type="button" class="btn-link" data-act="mock-study">10개 주제 공부하기</button>` +
           `</div></div>`
         : "";
 
@@ -264,6 +265,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     else if (act === "study") onStudy && onStudy(el.dataset.topic);
     else if (act === "goto") goto && goto(el.dataset.view);
     else if (act === "mock") onStartMock && onStartMock("icm", el.dataset.mode);
+    else if (act === "mock-study") onStudySet && onStudySet("icm");
     else if (act === "own-key") {
       // 면담 탭의 "AI 변경"(키 입력 화면)을 연다.
       goto && goto("interview");

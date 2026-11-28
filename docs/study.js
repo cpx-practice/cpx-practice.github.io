@@ -1,5 +1,6 @@
 // 공부 탭 — 주제별 감별 진단, 진단마다 핵심 단서, 채점표를 보여 준다.
 // 자료는 scripts/build-study.mjs 가 cpx-worker 의 카드와 채점표에서 미리 만든 docs/study/*.json 이다(면담 서버를 쓰지 않는다).
+import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { matchTopic } from "./topics.js";
 
@@ -244,11 +245,12 @@ function practiceByTopic(rows) {
 const band = (v) => (v >= 90 ? 4 : v >= 80 ? 3 : v >= 70 ? 2 : 1);
 
 // 주제를 고르기 전 첫 화면 — 계통별 카드와 진도.
-function gridHtml(topics, rows) {
+function gridHtml(topics, rows, { flat = false } = {}) {
   const stats = practiceByTopic(rows);
   const byName = new Map(topics.map((t) => [t.name, t]));
   const used = new Set();
-  const groups = TOPIC_GROUPS.map(([g, names]) => [g, names.map((n) => byName.get(n)).filter(Boolean)]);
+  // flat: 계통별로 나누지 않고 받은 순서 그대로 한 묶음 (시험 대비 세트 보기)
+  const groups = flat ? [["", topics]] : TOPIC_GROUPS.map(([g, names]) => [g, names.map((n) => byName.get(n)).filter(Boolean)]);
   for (const [, list] of groups) list.forEach((t) => used.add(t.name));
   const rest = topics.filter((t) => !used.has(t.name));
   if (rest.length) groups.push(["기타", rest]);
@@ -270,7 +272,7 @@ function gridHtml(topics, rows) {
     `<div class="tg-bar"><span style="width:${pct}%"></span></div></div>` +
     groups
       .filter(([, list]) => list.length)
-      .map(([g, list]) => `<section class="tg-group"><h3>${esc(g)}</h3><div class="tg-grid">${list.map(card).join("")}</div></section>`)
+      .map(([g, list]) => `<section class="tg-group">${g ? `<h3>${esc(g)}</h3>` : ""}<div class="tg-grid">${list.map(card).join("")}</div></section>`)
       .join("")
   );
 }
@@ -291,6 +293,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
   let indexReady = null; // 목록은 한 번만 받는다. 결과 창에서 바로 열 때도 목록이 다 찬 뒤에 고르도록 promise 를 나눠 쓴다.
   let current = null;
   let topics = []; // study/index.json 의 주제 목록
+  let setFilter = null; // 시험 대비 세트로 좁혀 보는 중이면 세트 이름("icm")
   // 주제 자료는 한 번 받으면 이 페이지에서는 다시 받지 않는다. 예전에는 열 때마다 서버에 다시 물어
   // (cache: no-cache) 0.2~0.5초, 휴대폰 회선에서는 몇 초씩 "불러오는 중…"이 떠 있었다 (2026-11-24).
   // 카드에 손가락·마우스가 닿는 순간 미리 받기 시작해, 누를 때쯤에는 대개 받아져 있다.
@@ -342,8 +345,14 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     if (!key) {
       await loadIndex();
       if (select.value) return; // 그새 주제를 골랐다
+      const set = setFilter && EXAM_SETS[setFilter];
+      const shown = set ? set.topics.map((n) => topics.find((t) => t.name === n)).filter(Boolean) : topics;
       body.innerHTML = topics.length
-        ? gridHtml(topics, getRecords ? getRecords() : [])
+        ? (set
+            ? `<div class="st-setbar"><b>${esc(set.label)} ${shown.length}개 주제</b>` +
+              `<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></div>` +
+              gridHtml(shown, getRecords ? getRecords() : [], { flat: true })
+            : gridHtml(topics, getRecords ? getRecords() : []))
         : `<p class="hint">주제를 고르면 감별 진단과 진단마다 핵심 단서, 채점표가 나옵니다.</p>`;
       return;
     }
@@ -424,6 +433,10 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       box.querySelectorAll(".mx-dx-btn").forEach((b) => b.classList.toggle("on", b === dx));
       box.querySelectorAll(".mx-one").forEach((dl) => dl.classList.toggle("on", dl.dataset.i === dx.dataset.mxDx));
     }
+    if (e.target.closest("[data-set-clear]")) {
+      setFilter = null;
+      show("");
+    }
     if (e.target.closest("#stBack")) {
       select.value = "";
       show("");
@@ -434,6 +447,13 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
   });
 
   return {
+    // 홈의 시험 대비 칸 — 세트 주제만 모아 보여 준다. "전체 주제 보기"를 누를 때까지 주제 목록이 세트로 좁혀진다.
+    async openSet(name) {
+      setFilter = EXAM_SETS[name] ? name : null;
+      await loadIndex();
+      select.value = "";
+      await show("");
+    },
     // 탭을 열 때 부른다 — 목록은 처음 한 번만 받는다.
     refresh() {
       loadIndex();

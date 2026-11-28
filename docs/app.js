@@ -156,6 +156,7 @@ const interviewTab = initInterviewTab({
   },
   getRecords: () => currentRows,
   getFeatures: () => appConfig.features || {},
+  onMockLeave: () => activateView("home"),
 });
 
 // 공부 탭 — "이 주제로 면담 시작"은 면담 탭이 보이는 계정에서만 보인다.
@@ -185,6 +186,10 @@ const homeTab = initHomeTab({
   onStartMock(set, mode) {
     activateView("interview");
     interviewTab?.startMock(set, mode);
+  },
+  onStudySet(set) {
+    activateView("study");
+    studyTab.openSet(set);
   },
   onStudy(topicName) {
     activateView("study");

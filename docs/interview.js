@@ -21,6 +21,7 @@ import { chunkText } from "./image.js";
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
 import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems } from "./scoring.js";
 import { matchTopic } from "./topics.js";
+import { EXAM_SETS } from "./examSets.js";
 import { parseEvalItems, stripEvalItems, findReason, applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
@@ -127,7 +128,7 @@ async function redFlagQuestions(topic) {
   return qs;
 }
 
-export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getFeatures }) {
+export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getFeatures, onMockLeave }) {
   const keyPanel = $("ivKeyPanel");
   const startPanel = $("ivStartPanel");
   const chatPanel = $("ivChatPanel");
@@ -725,7 +726,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           <span class="score">${esc(total)}</span>
         </div>
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
-        ${mock ? mockNextHtml(record, topic) : `<div class="iv-next">
+        ${mock && !mock.finished ? mockNextHtml(record, topic) : `<div class="iv-next">
           ${topic && topic !== "무작위" && [...topicSelect.options].some((o) => o.value === topic)
             ? `<button type="button" class="btn small primary" data-again="${esc(topic)}">같은 주제로 다시</button>`
             : ""}
@@ -765,14 +766,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 무작위 주제를 정한 수만큼 연달아 면담하고, 끝나면 평균과 자주 깎인 항목을 한 번에 보여 준다.
   // 시간 제한은 시작 화면의 "시간 제한"을 그대로 쓴다. 같은 모의고사 안에서는 주제가 겹치지 않게 고른다.
   let mock = null; // { total, results: [{ topic, total, marks }], set?, mode? }
-  // 시험 대비 문제 세트 — 주제 이름은 공부 자료 목록(study/index.json)의 이름과 같다.
-  // 정답 질환은 서버(cpx-worker src/scenarioPick.js EXAM_SETS)가 갖고 있다 — 여기에는 주제만 둔다.
-  const EXAM_SETS = {
-    icm: {
-      count: 2,
-      topics: ["기분 변화", "두근거림", "기침", "붉은색 소변", "소변량변화(다뇨증)", "체중 감소", "구토", "목통증/허리통증", "월경이상", "쉽게 멍이 듦"],
-    },
-  };
+  let mockAdvancing = false; // "다음 문제"로 넘어가느라 면담을 닫는 중 — 이때는 홈으로 보내지 않는다
   function pickMockTopic() {
     const used = new Set((mock?.results || []).map((r) => r.topic));
     const pool = mock?.set ? EXAM_SETS[mock.set].topics : [...topicSelect.options].map((o) => o.value);
@@ -795,18 +789,22 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       `<div class="iv-mock-summary"><b>모의고사 결과</b>${mock.set ? ` (${mock.set.toUpperCase()} · ${mock.mode === "answer" ? "정답 질환" : "감별부터"})` : ""} ${mock.total}문제${avg !== null ? ` · 평균 ${avg}점` : ""}` +
       `<ol>${mock.results.map((r) => `<li>${esc(r.topic)} ${r.total ?? "-"}점</li>`).join("")}</ol>` +
       (weak.length ? `<div>자주 깎인 항목: ${weak.map((w) => `${esc(w.label)} ${Math.round(w.ratio * 100)}%`).join(", ")}</div>` : "") +
-      `</div><div class="iv-next"><button type="button" class="btn small" data-again="">무작위로 새 면담</button></div>`;
-    mock = null;
+      `</div><div class="iv-next"><button type="button" class="btn small primary" data-mock-stop>모의고사 끝내기</button></div>`;
+    mock.finished = true; // 결과 창을 닫고 나가면 btnEndInterview 가 홈으로 보낸다
     return html;
   }
   $("ivResultBody").addEventListener("click", (e) => {
     if (e.target.closest("[data-mock-stop]")) {
-      mock = null;
-      $("btnIvResultExit").click();
+      $("btnIvResultExit").click(); // 모의고사 중 나가기 — btnEndInterview 가 모의고사를 끝내고 홈으로 보낸다
       return;
     }
     if (!e.target.closest("[data-mock-next]")) return;
-    $("btnIvResultExit").click();
+    mockAdvancing = true;
+    try {
+      $("btnIvResultExit").click();
+    } finally {
+      mockAdvancing = false;
+    }
     topicSelect.value = pickMockTopic();
     topicSelect.dispatchEvent(new Event("change", { bubbles: true }));
     $("btnStartInterview").click();
@@ -1351,6 +1349,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (inProgress && !confirm("면담을 나갈까요?\n평가를 받기 전에 나가면 이 면담은 저장되지 않습니다.")) return;
     systemPrompt = null;
     showStartPanel();
+    // 모의고사 중에 나가면 모의고사를 끝내고 시작했던 홈 화면으로 돌아간다 (면담 시작 화면에 남으면 어리둥절하다).
+    // 마지막 문제의 결과 창에서 나갈 때도 같다. "다음 문제"로 넘어가는 중에는 그대로 둔다.
+    if (mock && !mockAdvancing) {
+      mock = null;
+      onMockLeave && onMockLeave();
+    }
   });
 
   // 평가처럼 생긴 답인지 — 기록 블록 없이 즉흥 평가문을 환자 말풍선에 쓰는 일도 있었다.
@@ -1479,6 +1483,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
      */
     startMock(set, mode) {
       if (!EXAM_SETS[set] || !(getFeatures && getFeatures().mockExam)) return false;
+      if (mock && mock.finished) mock = null;
       if (systemPrompt) {
         alert("진행 중인 면담이 있습니다. 먼저 면담을 마치거나 나간 뒤 모의고사를 시작해 주세요.");
         return false;
