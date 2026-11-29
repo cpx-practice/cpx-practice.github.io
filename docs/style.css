@@ -1941,10 +1941,7 @@ html { scrollbar-gutter: stable; }
 /* 공부: 시험 대비 세트로 좁혀 보기 */
 .st-setbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; }
 
-/* 관리자: 화면 안의 작은 탭과 켜기·끄기 토글 */
-.admin-tabs { display: flex; gap: 6px; margin: 0 0 12px; border-bottom: 1px solid var(--border); }
-.admin-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
-.admin-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+/* 관리자: 켜기·끄기 토글 */
 .switch-list li { padding: 0; }
 .sw-row { display: flex; flex-direction: row; font-size: inherit; color: var(--text); align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 10px 0; cursor: pointer; }
 .sw-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

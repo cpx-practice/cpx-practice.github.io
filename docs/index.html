@@ -487,13 +487,8 @@
 
       <!-- ===== 관리자 ===== -->
       <div id="viewAdmin" class="hidden">
-        <!-- 관리자 화면 안의 작은 탭 — 켜고 끄는 스위치를 한곳에 모아 잘 보이게 한다 -->
-        <div class="admin-tabs" role="tablist" aria-label="관리자 화면">
-          <button type="button" class="admin-tab active" role="tab" aria-selected="true" data-admin-tab="switches">스위치</button>
-          <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="manage">사용량·계정·제보</button>
-        </div>
-
-        <div id="adminSwitches" role="tabpanel">
+        <!-- 켜고 끄는 스위치를 맨 위 한곳에 모은다 -->
+        <div id="adminSwitches">
         <div class="panel">
           <h2>스위치</h2>
           <p class="hint">모든 계정에 바로 적용됩니다.</p>
@@ -525,7 +520,7 @@
           <ul class="settings-list switch-list">
             <li>
               <label class="sw-row" for="setRequireApproval">
-                <span class="sw-text"><span class="sl-title">가입 승인제</span><span class="sl-desc">켜면 새 계정은 관리자 승인을 받아야 쓸 수 있습니다. 승인되지 않은 계정은 '사용량·계정·제보' 탭의 계정 목록에서 승인합니다. 관리자 본인은 항상 예외입니다.</span></span>
+                <span class="sw-text"><span class="sl-title">가입 승인제</span><span class="sl-desc">켜면 새 계정은 관리자 승인을 받아야 쓸 수 있습니다. 승인되지 않은 계정은 아래 계정 목록에서 승인합니다. 관리자 본인은 항상 예외입니다.</span></span>
                 <input type="checkbox" role="switch" class="toggle" id="setRequireApproval" />
               </label>
             </li>
@@ -534,7 +529,7 @@
         </div>
         </div>
 
-        <div id="adminManage" class="hidden" role="tabpanel">
+        <div id="adminManage">
         <div class="panel" id="aiUsagePanel">
           <div class="panel-header">
             <h2>AI 면담 사용량 (오늘)</h2>

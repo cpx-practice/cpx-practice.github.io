@@ -1364,7 +1364,7 @@ function renderAiUsage(status, usage) {
         "<br>"
       : "") +
     (usage.openrouter?.configured
-      ? `충전금(OpenRouter) 사용 <b>${usage.openrouter.enabled ? "켜짐" : "꺼짐"}</b> (스위치 탭에서 바꿈) · ` +
+      ? `충전금(OpenRouter) 사용 <b>${usage.openrouter.enabled ? "켜짐" : "꺼짐"}</b> (위 스위치에서 바꿈) · ` +
         `OpenRouter 폴백 면담 ${nf(usage.openrouter.sessions)}회 (Workers AI·Gemini 가 모두 막혔을 때만)${usage.openrouter.closed ? " · <b>오늘 닫힘(충전금·키 문제)</b>" : ""} · ` +
         (usage.openrouter.probe
           ? usage.openrouter.probe.ok
@@ -1440,7 +1440,7 @@ async function loadAiUsage() {
   }
 }
 $("btnAiUsageRefresh").addEventListener("click", loadAiUsage);
-// 충전금(OpenRouter) 사용 스위치 — 관리자 '스위치' 탭. 상태는 사용량을 불러올 때 맞춘다(showOrSwitch).
+// 충전금(OpenRouter) 사용 스위치 — 관리자 화면 맨 위 스위치 칸. 상태는 사용량을 불러올 때 맞춘다(showOrSwitch).
 $("setOpenRouter").addEventListener("change", async (e) => {
   const sw = e.target;
   const turnOn = sw.checked;
@@ -1489,19 +1489,6 @@ function showOrSwitch(or) {
   st.textContent = `오늘 충전금 면담 ${or.sessions || 0}회 · ${bal}${or.closed ? " · 오늘 닫힘(충전금·키 문제)" : ""}`;
 }
 
-// 관리자 화면의 작은 탭 (스위치 / 사용량·계정·제보)
-document.querySelectorAll("[data-admin-tab]").forEach((b) =>
-  b.addEventListener("click", () => {
-    const which = b.dataset.adminTab;
-    document.querySelectorAll("[data-admin-tab]").forEach((x) => {
-      const on = x === b;
-      x.classList.toggle("active", on);
-      x.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    $("adminSwitches").classList.toggle("hidden", which !== "switches");
-    $("adminManage").classList.toggle("hidden", which !== "manage");
-  })
-);
 
 // 계정별 하루 면담 횟수 — 무료 뉴런 전체 한도는 그대로 적용된다(남아 있는 한에서만 늘어난다).
 function limitSelectHtml(uid) {
