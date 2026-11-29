@@ -80,7 +80,12 @@ const nonEmpty = (s) => s && !EMPTY.test(s.trim());
 
 // 진찰 소견 가운데 "이상이 있는 것"만 단서로 뽑는다. 정상·음성 소견은 감별에 덜 중요하고 양이 많다.
 const NORMAL = /^(정상|특이\s*소견\s*없|없음|없다|음성|만져지지 않는다|들리지 않는다)|(?:정상|없음|없다|없고|음성|특이소견 없음)\.?$/;
-const SKIP_FINDING = /동의|설명|전신 외관|신체계측/;
+// 끝이 "없다"로 끝나도 앞에 이상 소견이 있으면(… 통증이 있고 반대쪽은 없다) 정상으로 보지 않는다.
+const ABNORMAL = /(?:있(?:고|다|으며|는데|음)|떨어지|감소|저하|항진|커져 있(?!지)|부어 있(?!지)|약하(?!지)|둔하(?!지)|창백하다|확장되어 있(?!지))(?!\s*(?:없|않))/;
+const isNormal = (t) => NORMAL.test(t) && !ABNORMAL.test(t);
+const SKIP_FINDING = /동의|설명|전신 외관/;
+// 신체계측은 BMI 가 정상 범위를 벗어날 때만 단서로 보여 준다.
+const bmiOf = (t) => Number((String(t).match(/BMI\s*(\d+(?:\.\d+)?)|체질량지수\s*(\d+(?:\.\d+)?)/) || []).slice(1).find(Boolean));
 // 확률 소견({p, detected, notDetected})은 환자에 따라 있을 수도 없을 수도 있다 — 있을 때 소견 뒤에 ± 를 붙인다.
 function findingText(v) {
   if (v && typeof v === "object") return v.detected != null ? `${v.detected} ±` : v.text ?? "";
@@ -103,7 +108,7 @@ function vitalClues(v) {
   const t = mid(v.temp), sbp = mid(v.sbp), hr = mid(v.hr), rr = mid(v.rr), spo2 = mid(v.spo2);
   if (t >= 37.8) add("발열", lo(v.temp) >= 37.8, `체온 ${span(v.temp, 1)}℃`);
   if (sbp && sbp < 100) add("저혈압", hi(v.sbp) < 100, `수축기 ${span(v.sbp)} mmHg`);
-  if (sbp >= 150) add("혈압 상승", lo(v.sbp) >= 140, `수축기 ${span(v.sbp)} mmHg`);
+  if (sbp >= 150 || (sbp >= 138 && hi(v.sbp) >= 145)) add("혈압 상승", lo(v.sbp) >= 140, `수축기 ${span(v.sbp)} mmHg`);
   if (hr > 100) add("빈맥", lo(v.hr) > 100, `맥박 ${span(v.hr)}회/분`);
   if (hr && hr < 55) add("서맥", hi(v.hr) < 60, `맥박 ${span(v.hr)}회/분`);
   if (rr > 22) add("빈호흡", lo(v.rr) > 20, `호흡 ${span(v.rr)}회/분`);
@@ -141,7 +146,11 @@ function scenarioClues(s) {
   for (const [k, v] of Object.entries(s.pe?.findings || {})) {
     if (SKIP_FINDING.test(k)) continue;
     const t = f(findingText(v));
-    if (!t || NORMAL.test(t.trim())) continue;
+    if (!t || isNormal(t.trim())) continue;
+    if (/신체계측/.test(k)) {
+      const bmi = bmiOf(t);
+      if (!(bmi && (bmi < 18.5 || bmi >= 25))) continue;
+    }
     pe.push({ label: k, text: t });
   }
   // 놓치면 안 되는 질문 — 답이 "있다" 쪽인 Red flag (없다·아니다로 시작하는 답은 뺀다)
@@ -162,7 +171,7 @@ function scenarioClues(s) {
     flags: flags.slice(0, 8),
     history,
     vitals: vitalClues(s.pe?.vitals),
-    pe: pe.slice(0, 8),
+    pe: pe.slice(0, 10),
   };
 }
 
@@ -170,6 +179,8 @@ function scenarioClues(s) {
 
 // 채점표 원본은 채점에 그대로 쓰이므로 건드리지 않고, 공부 화면에 보일 사본만 손질한다.
 // 채점자를 위한 설명(공통 배점표의 어느 칸을 대신하는지, SKILL.md 규칙 이름, 시나리오 ID)은 학생에게 뜻이 없다.
+const unifyTerms = (json) => json.replace(/갑상선/g, "갑상샘");
+
 function studentChecklist(md, scenarios) {
   const names = Object.fromEntries(scenarios.map((s) => [s.id, s.dx]));
   let t = String(md || "").replace(/\r\n?/g, "\n");
@@ -185,7 +196,7 @@ function studentChecklist(md, scenarios) {
     .replace(/\(케이스에 따라[^)\n]*배점\)/g, "")
     // 채점 방법을 설명하는 문단(목록·제목이 아닌 줄)에 내부 파일·신호어가 나오면 통째로 뺀다.
     .split("\n")
-    .filter((line) => /^\s*(#|-|\||\d+\.)/.test(line) || !/SKILL\.md|topics\.md|checklist\.md|채점한다|신호/.test(line))
+    .filter((line) => /^\s*(#|-|\||\d+\.)|^\s{2,}\S/.test(line) || !/SKILL\.md|topics\.md|checklist\.md|채점한다|신호/.test(line))
     .join("\n")
     .replace(/\s*\((?:I|II)-?\d*\s*대체[^)]*\)/g, "") // "(I-6 대체, 병력청취 소계에 합산)"
     .replace(/\s*—?\s*공통 I-\d+\s*의[^.\n]*칸을 대신한다\.?/g, "")
@@ -218,10 +229,11 @@ for (const [name, t] of topics) {
     const stale = (guide.compare?.rows || []).filter((r) => !dxs.has(r.dx)).map((r) => r.dx);
     if (stale.length) console.log(`!! ${key}: 가이드 비교표의 진단이 카드에 없음 — ${stale.join(", ")}`);
   }
-  writeFileSync(join(OUT, key + ".json"), JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide }, null, 1));
+  // 용어 통일 — 카드·가이드에 "갑상선"과 "갑상샘"이 섞여 있어 학생 화면에서는 표준 용어 "갑상샘"으로 맞춘다.
+  writeFileSync(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide }, null, 1)));
   list.push({ name, key, count: scenarios.length, dx: scenarios.map((s) => s.dx), guide: !!guide });
 }
-writeFileSync(join(OUT, "index.json"), JSON.stringify({ topics: list }, null, 1));
+writeFileSync(join(OUT, "index.json"), unifyTerms(JSON.stringify({ topics: list }, null, 1)));
 console.log(`공부 자료 ${list.length}개 주제, 시나리오 ${list.reduce((a, b) => a + b.count, 0)}개 → ${OUT}`);
 const leftover = readdirSync(OUT).filter((f) => f !== "index.json" && !list.some((x) => x.key + ".json" === f));
 if (leftover.length) console.log("남은 옛 파일(지워도 됨):", leftover.join(", "));
