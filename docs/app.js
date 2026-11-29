@@ -1535,7 +1535,7 @@ async function showAiDay(day) {
             .join("") +
           `</tbody></table></div>`
         : s.sessions
-          ? `<p class="hint">면담 1건씩의 기록은 3일이 지나 지워졌습니다. 위 합계와 계정별·주제별 사용량만 남아 있습니다.</p>`
+          ? `<p class="hint">이날은 면담 1건씩의 목록이 남아 있지 않습니다. 위 합계와 계정별·주제별 사용량만 있습니다.</p>`
           : "");
   } catch (err) {
     box.innerHTML = `<p class="hint">불러오지 못했습니다 (${escapeHtml(err.message || String(err))}).</p>`;
