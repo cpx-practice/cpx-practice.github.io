@@ -561,6 +561,24 @@
           </p>
         </div>
 
+        <div class="panel" id="aiDailyPanel">
+          <h2>날짜별 사용량</h2>
+          <p class="hint">
+            날짜는 UTC 기준입니다(한국 시간 오전 9시에 바뀜). 날짜를 누르면 그날 세부가 아래에 나옵니다.
+            면담 1건씩의 기록은 3일 동안만 남고, 그 뒤에는 그날 합계와 계정별·주제별 사용량만 남습니다(1년 남짓 보관).
+          </p>
+          <p class="empty hidden" id="aiDailyEmpty">아직 기록이 없습니다.</p>
+          <div class="table-scroll">
+            <table id="aiDailyTable" class="hidden daily-table">
+              <thead>
+                <tr><th>날짜</th><th class="num">면담</th><th class="num">뉴런</th><th class="num">토큰</th><th class="num">Gemini</th><th class="num">충전금</th><th class="num">사용자</th></tr>
+              </thead>
+              <tbody id="aiDailyBody"></tbody>
+            </table>
+          </div>
+          <div id="aiDayDetail" class="day-detail hidden" aria-live="polite"></div>
+        </div>
+
         <div class="panel">
           <h2>계정 목록 (<span id="adminCount">0</span>명)</h2>
           <p class="empty hidden" id="adminEmpty">가입한 계정이 없습니다.</p>

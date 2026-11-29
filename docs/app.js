@@ -1434,12 +1434,130 @@ async function loadAiUsage() {
     const usage = await us.json();
     renderAiUsage(await st.json().catch(() => ({})), usage);
     showOrSwitch(usage.openrouter);
+    loadAiDaily(token);
   } catch (err) {
     summary.textContent = `사용량을 불러오지 못했습니다 (${err.message || err}).`;
     $("aiUsageTable").classList.add("hidden");
   }
 }
 $("btnAiUsageRefresh").addEventListener("click", loadAiUsage);
+
+// ---- 날짜별 사용량 (워커가 매일 남기는 요약, usageDaily.js) ----
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+function dayLabel(day) {
+  const d = new Date(day + "T00:00:00Z");
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${DOW[d.getUTCDay()]})`;
+}
+function usageWho(uid) {
+  if (!uid) return "(기록 없음)";
+  const u = lastUserRows.find((r) => r.uid === uid);
+  return u ? u.email || u.nickname || uid.slice(0, 6) : `${uid.slice(0, 6)}…`;
+}
+let aiDailySelected = "";
+async function aiPost(path, body) {
+  const token = await auth.currentUser.getIdToken();
+  const res = await fetch(INTERVIEW_ENDPOINT + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body || {}),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+async function loadAiDaily() {
+  const body = $("aiDailyBody");
+  try {
+    const { today, history } = await aiPost("/interview/ai/usage/history");
+    const rows = Array.isArray(history) ? history : [];
+    $("aiDailyEmpty").classList.toggle("hidden", rows.length > 0);
+    $("aiDailyTable").classList.toggle("hidden", rows.length === 0);
+    const max = Math.max(1, ...rows.map((r) => r.sessions || 0));
+    body.innerHTML = rows
+      .map(
+        (r) =>
+          `<tr class="daily-row${r.day === aiDailySelected ? " sel" : ""}" data-day="${escapeHtml(r.day)}" tabindex="0">` +
+          `<td>${escapeHtml(dayLabel(r.day))}${r.day === today ? " <small>오늘</small>" : ""}</td>` +
+          `<td class="num"><span class="mini-bar" style="--w:${Math.round(((r.sessions || 0) / max) * 100)}%"></span>${nf(r.sessions || 0)}</td>` +
+          `<td class="num">${nf(r.neurons || 0)}</td><td class="num">${nf((r.tokensIn || 0) + (r.tokensOut || 0))}</td>` +
+          `<td class="num">${nf(r.gemini || 0)}</td><td class="num">${nf(r.openrouter || 0)}</td><td class="num">${nf(r.users || 0)}</td></tr>`
+      )
+      .join("");
+  } catch (err) {
+    $("aiDailyEmpty").textContent = `날짜별 사용량을 불러오지 못했습니다 (${err.message || err}).`;
+    $("aiDailyEmpty").classList.remove("hidden");
+  }
+}
+async function showAiDay(day) {
+  aiDailySelected = day;
+  document.querySelectorAll("#aiDailyBody .daily-row").forEach((tr) => tr.classList.toggle("sel", tr.dataset.day === day));
+  const box = $("aiDayDetail");
+  box.classList.remove("hidden");
+  box.innerHTML = `<p class="hint">${escapeHtml(dayLabel(day))} 불러오는 중…</p>`;
+  try {
+    const { summary: s, sessions } = await aiPost("/interview/ai/usage/day", { day });
+    const users = Object.entries(s.users || {}).sort((a, b) => b[1].sessions - a[1].sessions);
+    const topics = Object.entries(s.topics || {}).sort((a, b) => b[1] - a[1]);
+    const list = Array.isArray(sessions) ? sessions : [];
+    box.innerHTML =
+      `<div class="day-detail-head"><h3 class="sub-h">${escapeHtml(dayLabel(day))} 세부</h3>` +
+      `<button type="button" class="btn ghost small" data-day-close>닫기</button></div>` +
+      `<p class="hint">면담 ${nf(s.sessions)}회 · AI가 답한 ${nf(s.modelTurns)}턴 · 서버가 답한 ${nf(s.localTurns)}턴 · 뉴런 ${nf(s.neurons)} · ` +
+      `토큰 ${nf(s.tokensIn + s.tokensOut)} (입력 ${nf(s.tokensIn)} + 출력 ${nf(s.tokensOut)}) · Gemini ${nf(s.gemini)}회 · 충전금 ${nf(s.openrouter)}회</p>` +
+      (users.length
+        ? `<h4 class="day-h">계정별</h4><div class="table-scroll"><table><thead><tr><th>사용자</th><th class="num">면담</th><th class="num">입력 토큰</th>` +
+          `<th class="num">출력 토큰</th><th class="num">뉴런</th><th class="num">Gemini</th><th class="num">충전금</th></tr></thead><tbody>` +
+          users
+            .map(
+              ([uid, a]) =>
+                `<tr><td>${escapeHtml(usageWho(uid))}</td><td class="num">${nf(a.sessions)}</td><td class="num">${nf(a.tokensIn)}</td>` +
+                `<td class="num">${nf(a.tokensOut)}</td><td class="num">${nf(a.neurons)}</td><td class="num">${nf(a.gemini)}</td><td class="num">${nf(a.openrouter)}</td></tr>`
+            )
+            .join("") +
+          `</tbody></table></div>`
+        : `<p class="hint">이날은 면담이 없었습니다.</p>`) +
+      (topics.length ? `<h4 class="day-h">주제별</h4><p class="hint">${topics.map(([t, n]) => `${escapeHtml(t)} ${nf(n)}`).join(" · ")}</p>` : "") +
+      (list.length
+        ? `<h4 class="day-h">면담 목록</h4><div class="table-scroll"><table><thead><tr><th>시각(한국)</th><th>사용자</th><th>주제</th>` +
+          `<th class="num">입력 토큰</th><th class="num">출력 토큰</th><th class="num">뉴런</th><th class="num">AI / 서버 턴</th></tr></thead><tbody>` +
+          [...list]
+            .reverse()
+            .map((x) => {
+              const when = x.startedAt
+                ? new Date(x.startedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+                : "-";
+              const via = x.backend === "gemini" ? " <small>(Gemini)</small>" : x.backend === "openrouter" ? " <small>(충전금)</small>" : "";
+              return (
+                `<tr><td>${escapeHtml(when)}</td><td>${escapeHtml(usageWho(x.uid))}</td><td>${escapeHtml(x.topic || "-")}${via}</td>` +
+                `<td class="num">${nf(x.tokensIn)}</td><td class="num">${nf(x.tokensOut)}</td><td class="num">${nf(x.neurons)}</td>` +
+                `<td class="num">${nf(x.modelTurns)} / ${nf(x.localTurns)}</td></tr>`
+              );
+            })
+            .join("") +
+          `</tbody></table></div>`
+        : s.sessions
+          ? `<p class="hint">면담 1건씩의 기록은 3일이 지나 지워졌습니다. 위 합계와 계정별·주제별 사용량만 남아 있습니다.</p>`
+          : "");
+  } catch (err) {
+    box.innerHTML = `<p class="hint">불러오지 못했습니다 (${escapeHtml(err.message || String(err))}).</p>`;
+  }
+}
+$("aiDailyBody").addEventListener("click", (e) => {
+  const tr = e.target.closest(".daily-row");
+  if (tr) showAiDay(tr.dataset.day);
+});
+$("aiDailyBody").addEventListener("keydown", (e) => {
+  const tr = e.target.closest(".daily-row");
+  if (tr && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    showAiDay(tr.dataset.day);
+  }
+});
+$("aiDayDetail").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-day-close]")) return;
+  aiDailySelected = "";
+  $("aiDayDetail").classList.add("hidden");
+  document.querySelectorAll("#aiDailyBody .daily-row").forEach((tr) => tr.classList.remove("sel"));
+});
 // 충전금(OpenRouter) 사용 스위치 — 관리자 화면 맨 위 스위치 칸. 상태는 사용량을 불러올 때 맞춘다(showOrSwitch).
 $("setOpenRouter").addEventListener("change", async (e) => {
   const sw = e.target;

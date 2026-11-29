@@ -1967,3 +1967,14 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .toggle, .toggle::after { transition: none; }
 }
+
+/* 관리자: 날짜별 사용량 */
+.daily-row { cursor: pointer; }
+.daily-row:hover td { background: var(--inset); }
+.daily-row.sel td { background: var(--inset); font-weight: 600; }
+.daily-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.daily-table .mini-bar { display: inline-block; vertical-align: middle; width: 48px; height: 6px; margin-right: 8px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--w, 0%), var(--border) var(--w, 0%)); }
+.day-detail { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.day-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-detail-head .sub-h { margin: 0; }
+.day-h { margin: 14px 0 6px; font-size: 0.9rem; }
