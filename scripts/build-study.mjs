@@ -14,6 +14,15 @@ const WORKER = join(here, "..", "..", "cpx-worker");
 const CASES = join(WORKER, "src", "cases");
 const REFS = join(WORKER, "refs");
 const OUT = join(here, "..", "docs", "study");
+// --check: 파일을 쓰지 않고, docs/study 가 지금 원본(워커의 카드·채점표, study-guides)으로 만든 것과 같은지만 본다.
+// 사이트 빌드가 옆 저장소(cpx-worker)를 읽어서, 워커를 고친 뒤 다시 빌드하지 않으면 공부 자료가 어긋난다(2026-11-30 점검).
+const CHECK = process.argv.includes("--check");
+const stale = [];
+const write = (path, text) => {
+  if (!CHECK) return writeFileSync(path, text);
+  const old = existsSync(path) ? readFileSync(path, "utf8") : null;
+  if (old !== text) stale.push(path.split(/[\/]/).pop());
+};
 // 사람이 쓴 면담 가이드(질문 흐름·감별 비교표). 카드에서 자동으로 못 만드는 부분이라 따로 둔다. 있는 주제만 붙는다.
 const GUIDES = join(here, "..", "study-guides");
 
@@ -220,7 +229,7 @@ mkdirSync(OUT, { recursive: true });
 const EXAMS_PATH = join(GUIDES, "exams.json");
 const exams = existsSync(EXAMS_PATH) ? read(EXAMS_PATH).exams || [] : [];
 const examsOf = (key) => exams.filter((e) => (e.topics || []).includes(key)).map((e) => e.key);
-if (exams.length) writeFileSync(join(OUT, "exams.json"), unifyTerms(JSON.stringify({ exams }, null, 1)));
+if (exams.length) write(join(OUT, "exams.json"), unifyTerms(JSON.stringify({ exams }, null, 1)));
 const list = [];
 const topics = Object.entries(index.topics).sort((a, b) => a[1].file.localeCompare(b[1].file, "en", { numeric: true }));
 for (const [name, t] of topics) {
@@ -242,13 +251,20 @@ for (const [name, t] of topics) {
     if (stale.length) console.log(`!! ${key}: 가이드 비교표의 진단이 카드에 없음 — ${stale.join(", ")}`);
   }
   // 용어 통일 — 카드·가이드에 "갑상선"과 "갑상샘"이 섞여 있어 학생 화면에서는 표준 용어 "갑상샘"으로 맞춘다.
-  writeFileSync(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide, exams: examsOf(key) }, null, 1)));
+  write(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide, exams: examsOf(key) }, null, 1)));
   list.push({ name, key, count: scenarios.length, dx: scenarios.map((s) => s.dx), guide: !!guide });
 }
-writeFileSync(join(OUT, "index.json"), unifyTerms(JSON.stringify({ topics: list }, null, 1)));
+write(join(OUT, "index.json"), unifyTerms(JSON.stringify({ topics: list }, null, 1)));
 console.log(`공부 자료 ${list.length}개 주제, 시나리오 ${list.reduce((a, b) => a + b.count, 0)}개 → ${OUT}`);
 if (exams.length) console.log(`진찰 방법 카드 ${exams.length}장`);
 const unknown = exams.flatMap((e) => (e.topics || []).filter((k) => !list.some((x) => x.key === k)).map((k) => `${e.key}→${k}`));
 if (unknown.length) console.log("!! 진찰 방법 카드가 가리키는 주제가 없음:", unknown.join(", "));
 const leftover = readdirSync(OUT).filter((f) => f !== "index.json" && f !== "exams.json" && !list.some((x) => x.key + ".json" === f));
 if (leftover.length) console.log("남은 옛 파일(지워도 됨):", leftover.join(", "));
+if (CHECK) {
+  if (stale.length) {
+    console.log(`!! 공부 자료가 원본과 다름(${stale.length}개): ${stale.slice(0, 8).join(", ")} — node scripts/build-study.mjs 로 다시 만드세요`);
+    process.exit(1);
+  }
+  console.log("공부 자료가 원본과 같다");
+}

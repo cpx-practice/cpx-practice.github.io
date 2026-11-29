@@ -30,6 +30,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  terminate,
+  clearIndexedDbPersistence,
   collection,
   deleteDoc,
   doc,
@@ -61,7 +66,16 @@ import {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// 기록을 이 기기에 저장해 두고 다음에 열 때는 바뀐 것만 받는다 — 기록을 통째로 실시간 구독하는데 기록이 늘수록
+// 첫 화면이 무거워진다(2026-11-30 점검, 151건). 사생활 보호 모드 등으로 기기 저장소를 못 쓰면 예전처럼 메모리만 쓴다.
+const db = (() => {
+  try {
+    return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (err) {
+    console.warn("Firestore 기기 캐시를 쓸 수 없어 기본 설정으로 연다", err);
+    return getFirestore(app);
+  }
+})();
 
 const $ = (id) => document.getElementById(id);
 
@@ -373,6 +387,14 @@ registerForm.addEventListener("submit", async (e) => {
 $("btnLogout").addEventListener("click", async (e) => {
   e.preventDefault();
   await signOut(auth);
+  // 같은 기기를 다른 사람이 쓸 수 있으니 이 기기에 저장해 둔 기록 사본을 지운다. 지우려면 연결을 먼저 닫아야 해서 새로 불러온다.
+  try {
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  } catch (err) {
+    console.warn("기기에 저장된 기록 사본을 지우지 못했다", err);
+  }
+  location.reload();
 });
 
 // ---------- 저장 링크 (Claude 정식 채팅 등 훅이 없는 환경의 보조 업로드) ----------
