@@ -148,21 +148,15 @@ test("숫자 없이 등급만 적힌 총점 줄도 계산값으로 바꾼다 (�
   assert.equal(reconcileTotal("총점을 높이려면 안전망 안내를 넣으세요.", scored), "총점을 높이려면 안전망 안내를 넣으세요.");
 });
 
-test("도입: 대화에 네 요소(의제 설정 포함)가 다 있으면 모델이 낮춘 판정을 올리고, 세 개면 △, 의제 설정이 없으면 O 가 아니다", () => {
+test("도입: 대화에 세 요소가 다 있으면 모델이 낮춘 판정을 올리고, 두 개면 △, 하나뿐이면 손대지 않는다", () => {
   const run = (turns, mark) => {
     const record = { topic: "두통", marks: { ...allO(), intro: mark } };
     const changes = auditMarks(record, turns.map(u)).filter((c) => c.label === "도입");
     return { mark: record.marks.intro, changes };
   };
-  const all4 = ["안녕하세요, 저는 의사 김민수입니다.", "성함이랑 나이 말씀해 주시겠어요?", "어디가 불편해서 오셨어요?", "또 불편하신 건 없으세요? 그중 오늘 가장 해결하고 싶은 게 뭔가요?"];
-  assert.equal(run(all4, "X").mark, "O");
-  assert.equal(run(all4, "△").mark, "O");
-  // 의제 설정만 빠짐 — O 는 △ 로, X 는 △ 로
-  const all3 = all4.slice(0, 3);
-  assert.equal(run(all3, "O").mark, "△");
-  assert.equal(run(all3, "X").mark, "△");
-  // "언제 더 아프세요?"는 의제 설정이 아니다
-  assert.equal(run([...all3, "언제 더 아프세요?"], "O").mark, "△");
+  const all3 = ["안녕하세요, 저는 의사 김민수입니다.", "성함이랑 나이 말씀해 주시겠어요?", "어디가 불편해서 오셨어요?"];
+  assert.equal(run(all3, "X").mark, "O");
+  assert.equal(run(all3, "△").mark, "O");
   // 환자 확인만 빠짐 — X 를 △ 로 올리고, O 는 △ 로 낮춘다
   const noId = ["안녕하세요, 저는 의사 김민수입니다.", "어디가 불편해서 오셨어요?", "또 다른 불편한 곳은 없으세요?"];
   assert.equal(run(noId, "X").mark, "△");
