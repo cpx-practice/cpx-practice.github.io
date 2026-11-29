@@ -19,7 +19,7 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/f
 import { TOPICS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
-import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems } from "./scoring.js";
+import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 import { EXAM_SETS } from "./examSets.js";
 import { parseEvalItems, stripEvalItems, findReason, applyMarkChanges, reopenText, freeCountText } from "./export.js";
@@ -725,6 +725,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           <span class="grade">${esc(record.grade || "채점 완료")}</span>
           <span class="score">${esc(total)}</span>
         </div>
+        ${record.fatal ? `<div class="iv-eval-fatal">미흡 사유: ${esc(fatalReason(record))}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
         ${mock && !mock.finished ? mockNextHtml(record, topic) : `<div class="iv-next">
           ${topic && topic !== "무작위" && [...topicSelect.options].some((o) => o.value === topic)
@@ -1305,6 +1306,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           for (const k of ["history", "pe", "ppi", "total", "grade"]) record[k] = scored[k];
           shown = reconcileTotal(shown, scored); // 서술문의 총점도 계산값으로 (AI 가 쓴 숫자가 표와 엇갈리지 않게)
         }
+        // 점수가 높은데 등급만 미흡이면 왜 그런지 보여야 한다 — 이유를 채점문 맨 앞에 붙여 결과 창과 기록에 함께 남긴다.
+        if (record.fatal) shown = `미흡 사유: ${fatalReason(record)}\n\n${shown}`;
         showEvalResult(record, shown, record.topic || topicLabel, scored);
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
         await saveRecord(record, shown);

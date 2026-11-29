@@ -279,3 +279,21 @@ test("같은 주제 지난번과 비교", () => {
   assert.deepEqual(c.worse.map((x) => x.label), ["Safety Netting"]);
   assert.equal(compareWithPrevious(rows, (r) => r.topic === "기침", { total: 70 }), null);
 });
+
+import { fatalReason } from "../docs/scoring.js";
+test("Safety Netting: 재방문 일정만 말해도 '발화 없음'으로 X 를 만들지 않는다 (2026-11-29 점검)", () => {
+  const safetyOf = (closing) => {
+    const record = { topic: "이상지질혈증", marks: allO() };
+    auditMarks(record, [u(base[0]), u("진찰"), u("(심음을 청진한다)"), a("(규칙적)"), u(closing)]);
+    return record.marks.safety;
+  };
+  for (const s of ["피검사는 3개월 뒤에 하죠. 오늘 수고하셨습니다.", "다음 주에 다시 보겠습니다.", "일주일 후에 결과 보러 오세요.", "결과 나오면 설명드릴게요."]) {
+    assert.equal(safetyOf(s), "O", s);
+  }
+  assert.equal(safetyOf("오늘 수고하셨습니다."), "X");
+});
+
+test("미흡 사유: 모델이 준 이유를 쓰고, 없으면 기본 문구", () => {
+  assert.equal(fatalReason({ fatal: true, fatalReason: " 스타틴 중단을\n그대로 둠 " }), "스타틴 중단을 그대로 둠");
+  assert.match(fatalReason({ fatal: true }), /미흡' 기준/);
+});

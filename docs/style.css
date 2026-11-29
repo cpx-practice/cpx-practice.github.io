@@ -1257,6 +1257,15 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   font-size: 0.82rem;
   opacity: 0.92;
 }
+.iv-eval-fatal {
+  margin: 10px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  color: var(--danger-text);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
 .iv-score { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 8px 0 12px; }
 .iv-score td { padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .iv-score td:nth-child(2), .iv-score td:nth-child(3) { text-align: right; white-space: nowrap; }
