@@ -1364,8 +1364,7 @@ function renderAiUsage(status, usage) {
         "<br>"
       : "") +
     (usage.openrouter?.configured
-      ? `충전금(OpenRouter) 사용 <b>${usage.openrouter.enabled ? "켜짐" : "꺼짐"}</b> ` +
-        `<button class="btn ghost small" id="btnOrToggle" data-on="${usage.openrouter.enabled ? "1" : ""}">${usage.openrouter.enabled ? "끄기" : "켜기"}</button> · ` +
+      ? `충전금(OpenRouter) 사용 <b>${usage.openrouter.enabled ? "켜짐" : "꺼짐"}</b> (스위치 탭에서 바꿈) · ` +
         `OpenRouter 폴백 면담 ${nf(usage.openrouter.sessions)}회 (Workers AI·Gemini 가 모두 막혔을 때만)${usage.openrouter.closed ? " · <b>오늘 닫힘(충전금·키 문제)</b>" : ""} · ` +
         (usage.openrouter.probe
           ? usage.openrouter.probe.ok
@@ -1432,20 +1431,24 @@ async function loadAiUsage() {
     const post = (path, headers) => fetch(INTERVIEW_ENDPOINT + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: path.endsWith("/usage") ? '{"probe":true}' : "{}" });
     const [st, us] = await Promise.all([post("/interview/ai/status"), post("/interview/ai/usage", { Authorization: `Bearer ${token}` })]);
     if (!us.ok) throw new Error(`HTTP ${us.status}`);
-    renderAiUsage(await st.json().catch(() => ({})), await us.json());
+    const usage = await us.json();
+    renderAiUsage(await st.json().catch(() => ({})), usage);
+    showOrSwitch(usage.openrouter);
   } catch (err) {
     summary.textContent = `사용량을 불러오지 못했습니다 (${err.message || err}).`;
     $("aiUsageTable").classList.add("hidden");
   }
 }
 $("btnAiUsageRefresh").addEventListener("click", loadAiUsage);
-// 충전금(OpenRouter) 사용 스위치 — 사용량 요약이 다시 그려지므로 위임으로 받는다.
-$("aiUsageSummary").addEventListener("click", async (e) => {
-  const btn = e.target.closest("#btnOrToggle");
-  if (!btn) return;
-  const turnOn = !btn.dataset.on;
-  if (turnOn && !confirm("Workers AI·Gemini 무료 한도가 모두 찼을 때 OpenRouter 충전금으로 면담을 이어갑니다. 켤까요?")) return;
-  btn.disabled = true;
+// 충전금(OpenRouter) 사용 스위치 — 관리자 '스위치' 탭. 상태는 사용량을 불러올 때 맞춘다(showOrSwitch).
+$("setOpenRouter").addEventListener("change", async (e) => {
+  const sw = e.target;
+  const turnOn = sw.checked;
+  if (turnOn && !confirm("Workers AI·Gemini 무료 한도가 모두 찼을 때 OpenRouter 충전금으로 면담을 이어갑니다. 켤까요?")) {
+    sw.checked = false;
+    return;
+  }
+  sw.disabled = true;
   try {
     const token = await auth.currentUser.getIdToken();
     const res = await fetch(INTERVIEW_ENDPOINT + "/interview/ai/usage", {
@@ -1454,11 +1457,51 @@ $("aiUsageSummary").addEventListener("click", async (e) => {
       body: JSON.stringify({ setOpenRouter: turnOn }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    adminSaved.textContent = turnOn ? "충전금 사용을 켰습니다" : "충전금 사용을 껐습니다";
+    adminSaved.classList.remove("hidden");
+    setTimeout(() => adminSaved.classList.add("hidden"), 3000);
   } catch (err) {
+    sw.checked = !turnOn;
     alert(`바꾸지 못했습니다 (${err.message || err}).`);
   }
+  sw.disabled = false;
   loadAiUsage();
 });
+
+// 사용량 응답으로 충전금 스위치의 상태와 잔액 줄을 맞춘다. 키가 없으면 켤 수 없게 막는다.
+function showOrSwitch(or) {
+  const sw = $("setOpenRouter");
+  const st = $("orSwitchStatus");
+  if (!sw || !st) return;
+  if (!or || !or.configured) {
+    sw.checked = false;
+    sw.disabled = true;
+    st.textContent = "OpenRouter 키가 등록되지 않아 켤 수 없습니다.";
+    return;
+  }
+  sw.checked = !!or.enabled;
+  sw.disabled = false;
+  const bal = or.probe
+    ? or.probe.ok
+      ? `잔액 $${Number(or.probe.remaining).toFixed(2)}`
+      : `연결 실패 (${or.probe.status})`
+    : "잔액 확인 안 됨";
+  st.textContent = `오늘 충전금 면담 ${or.sessions || 0}회 · ${bal}${or.closed ? " · 오늘 닫힘(충전금·키 문제)" : ""}`;
+}
+
+// 관리자 화면의 작은 탭 (스위치 / 사용량·계정·제보)
+document.querySelectorAll("[data-admin-tab]").forEach((b) =>
+  b.addEventListener("click", () => {
+    const which = b.dataset.adminTab;
+    document.querySelectorAll("[data-admin-tab]").forEach((x) => {
+      const on = x === b;
+      x.classList.toggle("active", on);
+      x.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $("adminSwitches").classList.toggle("hidden", which !== "switches");
+    $("adminManage").classList.toggle("hidden", which !== "manage");
+  })
+);
 
 // 계정별 하루 면담 횟수 — 무료 뉴런 전체 한도는 그대로 적용된다(남아 있는 한에서만 늘어난다).
 function limitSelectHtml(uid) {
