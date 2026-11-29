@@ -820,6 +820,9 @@
   ]
  },
  "exams": [
-  "eye"
+  "eye",
+  "neck",
+  "abdomen",
+  "motor-sensory"
  ]
 }

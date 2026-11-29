@@ -723,5 +723,10 @@
    }
   ]
  },
- "exams": []
+ "exams": [
+  "bp",
+  "neck",
+  "heart",
+  "vascular"
+ ]
 }

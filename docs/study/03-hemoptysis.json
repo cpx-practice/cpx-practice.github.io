@@ -857,6 +857,8 @@
   ]
  },
  "exams": [
-  "lung"
+  "lung",
+  "heart",
+  "vascular"
  ]
 }

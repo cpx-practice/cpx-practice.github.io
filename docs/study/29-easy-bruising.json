@@ -818,5 +818,8 @@
    }
   ]
  },
- "exams": []
+ "exams": [
+  "neck",
+  "abdomen"
+ ]
 }

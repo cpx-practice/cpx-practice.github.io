@@ -11,7 +11,11 @@
     "43-hematemesis",
     "46-hematochezia",
     "13-palpitation",
-    "26-2-oliguria"
+    "26-2-oliguria",
+    "22-anxiety",
+    "24-prenatal-care",
+    "37-dyslipidemia",
+    "41-obesity"
    ],
    "say": [
     "혈압을 재겠습니다. 팔을 걷어도 될까요?",
@@ -134,7 +138,8 @@
    "topics": [
     "31-dizziness",
     "42-rhinorrhea",
-    "18-fever"
+    "18-fever",
+    "32-immunization"
    ],
    "say": [
     "귀 안을 보겠습니다. 조금 불편할 수 있으니 아프면 말씀해 주세요."
@@ -200,7 +205,14 @@
     "13-palpitation",
     "15-tremor",
     "22-anxiety",
-    "27-dyspepsia"
+    "27-dyspepsia",
+    "09-mood-change",
+    "26-1-polyuria",
+    "28-sleep-disorder",
+    "29-easy-bruising",
+    "37-dyslipidemia",
+    "41-obesity",
+    "45-skin-rash"
    ],
    "say": [
     "입을 크게 벌리고 '아' 해 보세요.",
@@ -264,7 +276,9 @@
     "03-hemoptysis",
     "11-cough",
     "47-dyspnea",
-    "18-fever"
+    "18-fever",
+    "35-2-smoking-cessation",
+    "32-immunization"
    ],
    "say": [
     "가슴 소리를 들어야 해서 윗옷을 올려 주시겠어요?",
@@ -325,7 +339,12 @@
     "13-palpitation",
     "30-syncope",
     "47-dyspnea",
-    "31-dizziness"
+    "31-dizziness",
+    "03-hemoptysis",
+    "22-anxiety",
+    "35-2-smoking-cessation",
+    "37-dyslipidemia",
+    "44-fatigue"
    ],
    "say": [
     "맥박을 재겠습니다.",
@@ -460,7 +479,14 @@
     "40-weight-loss",
     "26-2-oliguria",
     "19-urinary-symptoms",
-    "23-hematuria"
+    "23-hematuria",
+    "16-back-pain",
+    "17-substance-abuse",
+    "26-1-polyuria",
+    "29-easy-bruising",
+    "35-1-alcohol-counseling",
+    "41-obesity",
+    "44-fatigue"
    ],
    "say": [
     "배를 진찰하겠습니다. 명치부터 아랫배까지 보이도록 옷을 올리고 바지를 조금 내려 주시겠어요?",
@@ -707,7 +733,10 @@
    "topics": [
     "47-dyspnea",
     "01-chest-pain",
-    "05-hypertension"
+    "05-hypertension",
+    "03-hemoptysis",
+    "35-2-smoking-cessation",
+    "37-dyslipidemia"
    ],
    "say": [
     "다리를 보겠습니다. 바지를 무릎 위까지 걷어 주시겠어요?"
@@ -811,7 +840,8 @@
    "topics": [
     "10-memory-loss",
     "09-mood-change",
-    "36-altered-consciousness"
+    "36-altered-consciousness",
+    "38-suicide"
    ],
    "say": [
     "기억력과 집중력을 보는 간단한 질문을 드리겠습니다. 틀려도 괜찮으니 편하게 답해 주세요."
@@ -917,7 +947,8 @@
     "16-back-pain",
     "15-tremor",
     "04-seizure",
-    "14-headache"
+    "14-headache",
+    "26-1-polyuria"
    ],
    "say": [
     "제 손을 밀어내 보세요. 이번에는 당겨 보세요.",

@@ -898,6 +898,8 @@
   ]
  },
  "exams": [
-  "neck"
+  "bp",
+  "neck",
+  "heart"
  ]
 }

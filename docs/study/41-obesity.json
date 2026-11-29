@@ -933,5 +933,9 @@
    }
   ]
  },
- "exams": []
+ "exams": [
+  "bp",
+  "neck",
+  "abdomen"
+ ]
 }

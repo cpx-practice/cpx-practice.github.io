@@ -817,6 +817,8 @@
   ]
  },
  "exams": [
-  "neck"
+  "neck",
+  "heart",
+  "abdomen"
  ]
 }
