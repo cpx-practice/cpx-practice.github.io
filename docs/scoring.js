@@ -168,6 +168,36 @@ export function fatalReason(record) {
   return r ? r.slice(0, 200) : "이 주제의 '미흡' 기준(치명적 오류)에 해당한다고 채점됐습니다. 아래 개선점을 확인하세요.";
 }
 
+const EMPTY_NOTE = /^(없음|해당\s*(사항\s*)?없음|없습니다|-|—|n\/?a|none)\.?$/i;
+const noteOf = (v) => {
+  const s = String(v || "").replace(/\s+/g, " ").trim();
+  return EMPTY_NOTE.test(s) ? "" : s;
+};
+
+/**
+ * 모델이 기록 블록에 스스로 적은 근거와 표시가 어긋나면 근거 쪽으로 맞춘다 (record 를 고친다).
+ * 점검에서 같은 틀린 계획이 한 번은 미흡, 한 번은 보통이었고, 필수 검사가 빠졌다고 적고도 safety 에 O 를 줬다(2026-11-29).
+ * - missedRequired(빠지거나 어긋난 필수 검사)가 있는데 safety 가 O → △
+ * - fatalReason(해당한 미흡 기준)이 있는데 fatal 이 false → true
+ * 바꾼 내역은 auditMarks 와 같은 모양({label, from, to, reason})으로 돌려준다.
+ */
+export function reconcileRecord(record) {
+  const changes = [];
+  if (!record || typeof record !== "object") return changes;
+  const missed = noteOf(record.missedRequired);
+  if (missed && record.marks && normMark(record.marks.safety) === "O") {
+    record.marks.safety = "△";
+    changes.push({ label: "Safety Netting", from: "O", to: "△", reason: `빠지거나 어긋난 필수 검사: ${missed.slice(0, 120)}` });
+  }
+  const why = noteOf(record.fatalReason);
+  record.fatalReason = why;
+  if (why && !record.fatal) {
+    record.fatal = true;
+    changes.push({ label: "등급", from: "정상", to: "미흡", reason: `미흡 기준에 해당: ${why.slice(0, 120)}` });
+  }
+  return changes;
+}
+
 // ---------------------------------------------------------------- 대화로 확인하는 항목
 //
 // 무료 모델(Gemma 4)은 "판정 전에 발화를 찾아라"는 지시를 따르지 않고, 하지 않은 자기소개를

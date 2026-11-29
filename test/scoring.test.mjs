@@ -297,3 +297,19 @@ test("미흡 사유: 모델이 준 이유를 쓰고, 없으면 기본 문구", (
   assert.equal(fatalReason({ fatal: true, fatalReason: " 스타틴 중단을\n그대로 둠 " }), "스타틴 중단을 그대로 둠");
   assert.match(fatalReason({ fatal: true }), /미흡' 기준/);
 });
+
+import { reconcileRecord } from "../docs/scoring.js";
+test("기록 블록 근거와 표시를 맞춘다: 빠진 필수 검사가 있으면 safety O→△, 미흡 사유가 있으면 fatal", () => {
+  const r = { marks: { safety: "O" }, missedRequired: "이차성 원인 검사(갑상샘·혈당)", fatalReason: "스타틴 중단을 그대로 둠", fatal: false };
+  const ch = reconcileRecord(r);
+  assert.equal(r.marks.safety, "△");
+  assert.equal(r.fatal, true);
+  assert.equal(ch.length, 2);
+  assert.equal(scoreRecord({ ...r, marks: allO() }).grade, "미흡");
+
+  const ok = { marks: { safety: "O" }, missedRequired: "없음", fatalReason: "해당 없음", fatal: false };
+  assert.deepEqual(reconcileRecord(ok), []);
+  assert.equal(ok.marks.safety, "O");
+  assert.equal(ok.fatal, false);
+  assert.equal(ok.fatalReason, "");
+});

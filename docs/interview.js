@@ -19,7 +19,7 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/f
 import { TOPICS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
-import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason } from "./scoring.js";
+import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason, reconcileRecord } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 import { EXAM_SETS } from "./examSets.js";
 import { parseEvalItems, stripEvalItems, findReason, applyMarkChanges, reopenText, freeCountText } from "./export.js";
@@ -1293,7 +1293,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       let shown = record ? stripRecordBlock(reply) : reply;
       if (record) {
         // AI 가 준 O 중 대화에 근거가 없는 것은 낮춘다 (scoring.js auditMarks). 바꾼 내역은 카드와 기록에 남긴다.
-        const changes = auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic) });
+        // 먼저 모델이 기록 블록에 적은 근거(빠진 필수 검사·해당한 미흡 기준)와 표시를 맞추고, 그다음 대화로 확인한다.
+        const ownChanges = reconcileRecord(record);
+        const changes = ownChanges.concat(
+          auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic) })
+        );
         shown = reconcileNarrative(shown, record, history.slice(0, -1), changes);
         if (changes.length) {
           shown = applyMarkChanges(shown, changes); // 표의 평가도 조정 후 값으로 (아래 목록은 이유 설명으로 남긴다)
