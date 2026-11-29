@@ -1363,6 +1363,15 @@ function renderAiUsage(status, usage) {
         (usage.probe ? (usage.probe.ok ? "<b>정상</b>" : `<b>실패</b> (${usage.probe.status} ${escapeHtml(usage.probe.detail || "")})`) : "미확인") +
         "<br>"
       : "") +
+    (usage.openrouter?.configured
+      ? `OpenRouter 폴백 면담 ${nf(usage.openrouter.sessions)}회 (Workers AI·Gemini 가 모두 막혔을 때만)${usage.openrouter.closed ? " · <b>오늘 닫힘(충전금·키 문제)</b>" : ""} · ` +
+        (usage.openrouter.probe
+          ? usage.openrouter.probe.ok
+            ? `잔액 <b>$${Number(usage.openrouter.probe.remaining).toFixed(2)}</b> / 충전 $${Number(usage.openrouter.probe.credits).toFixed(2)}`
+            : `연결 <b>실패</b> (${usage.openrouter.probe.status} ${escapeHtml(usage.openrouter.probe.detail || "")})`
+          : "연결 미확인") +
+        "<br>"
+      : "") +
     (withTokens.length
       ? `토큰 <b>${nf(tin + tout)}</b> (입력 ${nf(tin)} + 출력 ${nf(tout)}) — 토큰 집계가 있는 면담 ${withTokens.length}/${sessions.length}회 기준`
       : "토큰: 아직 집계된 면담이 없습니다(이 기능을 넣은 뒤의 면담부터 기록됩니다)");
