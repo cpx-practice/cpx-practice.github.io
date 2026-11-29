@@ -288,7 +288,8 @@ test("Safety Netting: 재방문 일정만 말해도 '발화 없음'으로 X 를 
     return record.marks.safety;
   };
   for (const s of ["피검사는 3개월 뒤에 하죠. 오늘 수고하셨습니다.", "다음 주에 다시 보겠습니다.", "일주일 후에 결과 보러 오세요.", "결과 나오면 설명드릴게요."]) {
-    assert.equal(safetyOf(s), "O", s);
+    // 계획 가능 여부를 묻지 않아 △ 까지는 내려가도, '안내 없음'으로 X 가 되지는 않는다.
+    assert.notEqual(safetyOf(s), "X", s);
   }
   assert.equal(safetyOf("오늘 수고하셨습니다."), "X");
 });
@@ -322,4 +323,15 @@ test("요약·확인: 진찰을 했는데 결과를 알려 주지 않으면 △,
   };
   assert.equal(run("수고하셨습니다."), "△");
   assert.equal(run("진찰해 보니 오른쪽 아랫배를 누를 때 아프시네요. 수고하셨습니다."), "O");
+});
+
+test("Safety: 계획을 지금 받을 수 있는지 묻지 않으면 △, 물으면 그대로 (진찰 전 동의 문장은 세지 않음)", () => {
+  const run = (closing) => {
+    const record = { topic: "이상지질혈증", marks: allO() };
+    auditMarks(record, [u("진찰"), u("진찰하겠습니다. 괜찮으시겠어요?"), u("심장 소리를 들어 볼게요."), a("(규칙적)"), u(closing)]);
+    return record.marks.safety;
+  };
+  assert.equal(run("공복 지질검사를 하고 6주 뒤에 다시 오세요. 가슴이 아프면 바로 오세요."), "△");
+  assert.equal(run("공복 지질검사를 하겠습니다. 오늘 검사 받으실 수 있으세요? 6주 뒤에 다시 오세요."), "O");
+  assert.equal(run("오늘 검사가 가능하신가요? 가슴이 아프면 바로 오세요."), "O");
 });
