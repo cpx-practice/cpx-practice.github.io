@@ -1364,7 +1364,9 @@ function renderAiUsage(status, usage) {
         "<br>"
       : "") +
     (usage.openrouter?.configured
-      ? `OpenRouter 폴백 면담 ${nf(usage.openrouter.sessions)}회 (Workers AI·Gemini 가 모두 막혔을 때만)${usage.openrouter.closed ? " · <b>오늘 닫힘(충전금·키 문제)</b>" : ""} · ` +
+      ? `충전금(OpenRouter) 사용 <b>${usage.openrouter.enabled ? "켜짐" : "꺼짐"}</b> ` +
+        `<button class="btn ghost small" id="btnOrToggle" data-on="${usage.openrouter.enabled ? "1" : ""}">${usage.openrouter.enabled ? "끄기" : "켜기"}</button> · ` +
+        `OpenRouter 폴백 면담 ${nf(usage.openrouter.sessions)}회 (Workers AI·Gemini 가 모두 막혔을 때만)${usage.openrouter.closed ? " · <b>오늘 닫힘(충전금·키 문제)</b>" : ""} · ` +
         (usage.openrouter.probe
           ? usage.openrouter.probe.ok
             ? `잔액 <b>$${Number(usage.openrouter.probe.remaining).toFixed(2)}</b> / 충전 $${Number(usage.openrouter.probe.credits).toFixed(2)}`
@@ -1437,6 +1439,26 @@ async function loadAiUsage() {
   }
 }
 $("btnAiUsageRefresh").addEventListener("click", loadAiUsage);
+// 충전금(OpenRouter) 사용 스위치 — 사용량 요약이 다시 그려지므로 위임으로 받는다.
+$("aiUsageSummary").addEventListener("click", async (e) => {
+  const btn = e.target.closest("#btnOrToggle");
+  if (!btn) return;
+  const turnOn = !btn.dataset.on;
+  if (turnOn && !confirm("Workers AI·Gemini 무료 한도가 모두 찼을 때 OpenRouter 충전금으로 면담을 이어갑니다. 켤까요?")) return;
+  btn.disabled = true;
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch(INTERVIEW_ENDPOINT + "/interview/ai/usage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ setOpenRouter: turnOn }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch (err) {
+    alert(`바꾸지 못했습니다 (${err.message || err}).`);
+  }
+  loadAiUsage();
+});
 
 // 계정별 하루 면담 횟수 — 무료 뉴런 전체 한도는 그대로 적용된다(남아 있는 한에서만 늘어난다).
 function limitSelectHtml(uid) {
