@@ -55,6 +55,7 @@ import { initHomeTab } from "./home.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { TOPICS, matchTopic } from "./topics.js";
 import { downscaleImage, chunkText, joinChunks as joinImageChunks } from "./image.js";
+import { writeReport, reportErrorText } from "./reportId.js";
 import {
   joinChunks,
   fmtDateTime,
@@ -1023,29 +1024,32 @@ reportForm.addEventListener("submit", async (e) => {
 
   reportSubmit.disabled = true;
   try {
+    // 문서 id 는 "{uid}_{오늘}_{번호}" — 규칙이 하루 10건으로 막는다(reportId.js). 빈 번호를 찾아 쓴다.
     // 이미지가 있으면 먼저 쓴다. 반대 순서면 "이미지 있다고 표시됐는데 없는" 제보가 생긴다.
-    const ref = doc(collection(db, "reports"));
-    if (pendingImage) {
-      await setDoc(doc(db, "reportImages", ref.id), {
+    await writeReport(user.uid, async (id) => {
+      const ref = doc(db, "reports", id);
+      if (pendingImage) {
+        await setDoc(doc(db, "reportImages", id), {
+          uid: user.uid,
+          chunks: chunkText(pendingImage.dataUrl),
+          w: pendingImage.w,
+          h: pendingImage.h,
+          createdAt: serverTimestamp(),
+        });
+      }
+      await setDoc(ref, {
         uid: user.uid,
-        chunks: chunkText(pendingImage.dataUrl),
-        w: pendingImage.w,
-        h: pendingImage.h,
+        // 관리자가 목록만 보고 누구인지 알 수 있게 함께 남긴다.
+        nickname: profile?.nickname || user.displayName || "",
+        email: user.email || "",
+        text,
+        // 재현에 도움이 되는 것만. 폼 아래에 무엇을 보내는지 적어뒀다.
+        page: document.querySelector(".subtab.active")?.textContent?.trim() || "",
+        agent: navigator.userAgent.slice(0, 300),
+        status: "open",
+        hasImage: Boolean(pendingImage),
         createdAt: serverTimestamp(),
       });
-    }
-    await setDoc(ref, {
-      uid: user.uid,
-      // 관리자가 목록만 보고 누구인지 알 수 있게 함께 남긴다.
-      nickname: profile?.nickname || user.displayName || "",
-      email: user.email || "",
-      text,
-      // 재현에 도움이 되는 것만. 폼 아래에 무엇을 보내는지 적어뒀다.
-      page: document.querySelector(".subtab.active")?.textContent?.trim() || "",
-      agent: navigator.userAgent.slice(0, 300),
-      status: "open",
-      hasImage: Boolean(pendingImage),
-      createdAt: serverTimestamp(),
     });
     clearImage();
     reportForm.reset();
@@ -1053,7 +1057,7 @@ reportForm.addEventListener("submit", async (e) => {
     reportSent.classList.remove("hidden");
     setTimeout(() => reportSent.classList.add("hidden"), 4000);
   } catch (err) {
-    reportErr.textContent = `보내지 못했습니다: ${err.code || err.message}`;
+    reportErr.textContent = reportErrorText(err);
   } finally {
     reportSubmit.disabled = false;
   }
