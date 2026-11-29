@@ -1945,9 +1945,25 @@ html { scrollbar-gutter: stable; }
 .switch-list li { padding: 0; }
 .sw-row { display: flex; flex-direction: row; font-size: inherit; color: var(--text); align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 10px 0; cursor: pointer; }
 .sw-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.toggle { appearance: none; -webkit-appearance: none; flex-shrink: 0; width: 46px; height: 26px; margin: 0; border-radius: 13px; background: var(--border); position: relative; cursor: pointer; transition: background 0.15s; }
-.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
-.toggle:checked { background: var(--accent); }
+.sw-ctl { display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; flex-shrink: 0; }
+.sw-state::after { content: "꺼짐"; display: inline-block; min-width: 2.4em; text-align: right; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.toggle:checked + .sw-state::after { content: "켜짐"; color: var(--accent); }
+/* input 공통 스타일(테두리·여백·모서리, [data-skin] 포함)을 덮어야 해서 input.toggle 로 쓴다 */
+input[type="checkbox"].toggle { appearance: none; -webkit-appearance: none; box-sizing: border-box; padding: 0; border: 0; flex-shrink: 0; width: 48px; height: 28px; margin: 0; border-radius: 999px; background: var(--toggle-off); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18); position: relative; cursor: pointer; transition: background-color 0.2s ease; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.06); transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1.15); }
+input[type="checkbox"].toggle:focus { border: 0; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18); }
+input[type="checkbox"].toggle:checked { background: var(--accent); }
 .toggle:checked::after { transform: translateX(20px); }
-.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toggle:hover:not(:disabled) { filter: brightness(0.96); }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+.toggle:disabled + .sw-state { opacity: 0.45; }
+/* 꺼진 토글의 바탕 — 패널 바탕에 묻히지 않을 만큼 진하게 */
+:root { --toggle-off: #b7c3ce; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --toggle-off: #4a5866; }
+}
+:root[data-theme="dark"] { --toggle-off: #4a5866; }
+@media (prefers-reduced-motion: reduce) {
+  .toggle, .toggle::after { transition: none; }
+}
