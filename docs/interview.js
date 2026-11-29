@@ -960,6 +960,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     return err;
   }
 
+  // 워커가 평가 턴에 보내 준 보정 결과 {record, changes}. 학생 본인 키로 직접 부를 때는 없어서 이 화면이 직접 보정한다.
+  let lastServerAudit = null;
   // 제공자별 어댑터 — 모두 (model) => 환자/채점 응답 텍스트.
   const callers = {
     async free() {
@@ -970,6 +972,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         { sessionId: aiSessionId, messages: history }
       );
       if (!data?.reply) throw emptyResponse();
+      // 평가 턴이면 워커가 같은 보정 규칙(scoring.js 사본)으로 마크·점수를 맞춰 함께 보낸다 — 화면 버전에 따라 점수가 갈리지 않게.
+      lastServerAudit = data.audit || null;
       return data.reply;
     },
     async gemini(model) {
@@ -1290,15 +1294,23 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       ivStatus.textContent = "";
       history.push({ role: "assistant", text: reply });
 
-      const record = extractRecord(reply);
+      let record = extractRecord(reply);
+      const serverAudit = lastServerAudit;
+      lastServerAudit = null;
       let shown = record ? stripRecordBlock(reply) : reply;
       if (record) {
         // AI 가 준 O 중 대화에 근거가 없는 것은 낮춘다 (scoring.js auditMarks). 바꾼 내역은 카드와 기록에 남긴다.
         // 먼저 모델이 기록 블록에 적은 근거(빠진 필수 검사·해당한 미흡 기준)와 표시를 맞추고, 그다음 대화로 확인한다.
-        const ownChanges = reconcileRecord(record);
-        const changes = ownChanges.concat(
-          auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic) })
-        );
+        // 무료 면담은 워커가 같은 규칙으로 이미 보정해 보낸다 — 그 결과를 그대로 쓴다(어느 화면·버전에서 끝내도 점수가 같게).
+        let changes;
+        if (serverAudit && serverAudit.record && Array.isArray(serverAudit.changes)) {
+          record = serverAudit.record;
+          changes = serverAudit.changes;
+        } else {
+          changes = reconcileRecord(record).concat(
+            auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic) })
+          );
+        }
         shown = reconcileNarrative(shown, record, history.slice(0, -1), changes);
         if (changes.length) {
           shown = applyMarkChanges(shown, changes); // 표의 평가도 조정 후 값으로 (아래 목록은 이유 설명으로 남긴다)
