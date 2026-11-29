@@ -209,6 +209,12 @@ function studentChecklist(md, scenarios) {
 // ---------------------------------------------------------------- 만들기
 
 mkdirSync(OUT, { recursive: true });
+// 진찰 방법 카드 — 기본 임상술기 지침(협회 허가)을 바탕으로 사람이 정리한 진찰 순서. 여러 주제가 같은 진찰을 나눠 쓰므로
+// 한 파일(study/exams.json)로 두고, 주제 자료에는 쓰는 카드의 key 만 넣는다.
+const EXAMS_PATH = join(GUIDES, "exams.json");
+const exams = existsSync(EXAMS_PATH) ? read(EXAMS_PATH).exams || [] : [];
+const examsOf = (key) => exams.filter((e) => (e.topics || []).includes(key)).map((e) => e.key);
+if (exams.length) writeFileSync(join(OUT, "exams.json"), unifyTerms(JSON.stringify({ exams }, null, 1)));
 const list = [];
 const topics = Object.entries(index.topics).sort((a, b) => a[1].file.localeCompare(b[1].file, "en", { numeric: true }));
 for (const [name, t] of topics) {
@@ -230,10 +236,13 @@ for (const [name, t] of topics) {
     if (stale.length) console.log(`!! ${key}: 가이드 비교표의 진단이 카드에 없음 — ${stale.join(", ")}`);
   }
   // 용어 통일 — 카드·가이드에 "갑상선"과 "갑상샘"이 섞여 있어 학생 화면에서는 표준 용어 "갑상샘"으로 맞춘다.
-  writeFileSync(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide }, null, 1)));
+  writeFileSync(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide, exams: examsOf(key) }, null, 1)));
   list.push({ name, key, count: scenarios.length, dx: scenarios.map((s) => s.dx), guide: !!guide });
 }
 writeFileSync(join(OUT, "index.json"), unifyTerms(JSON.stringify({ topics: list }, null, 1)));
 console.log(`공부 자료 ${list.length}개 주제, 시나리오 ${list.reduce((a, b) => a + b.count, 0)}개 → ${OUT}`);
-const leftover = readdirSync(OUT).filter((f) => f !== "index.json" && !list.some((x) => x.key + ".json" === f));
+if (exams.length) console.log(`진찰 방법 카드 ${exams.length}장`);
+const unknown = exams.flatMap((e) => (e.topics || []).filter((k) => !list.some((x) => x.key === k)).map((k) => `${e.key}→${k}`));
+if (unknown.length) console.log("!! 진찰 방법 카드가 가리키는 주제가 없음:", unknown.join(", "));
+const leftover = readdirSync(OUT).filter((f) => f !== "index.json" && f !== "exams.json" && !list.some((x) => x.key + ".json" === f));
 if (leftover.length) console.log("남은 옛 파일(지워도 됨):", leftover.join(", "));

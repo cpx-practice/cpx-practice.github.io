@@ -742,5 +742,12 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "bp",
+  "abdomen",
+  "rectal",
+  "iv",
+  "transfusion"
+ ]
 }

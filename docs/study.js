@@ -93,6 +93,7 @@ function jumpNav(d) {
     (g.script?.length && ["st-script", "면담 순서"]) || (g.flow?.length && ["st-flow", "면담 흐름"]),
     g.compare?.rows?.length && ["st-compare", "비교표"],
     g.pitfalls?.length && ["st-pitfalls", "놓치기 쉬운 것"],
+    d.exams?.length && ["st-exams", "진찰 방법"],
     ["st-matrix", "단서 비교"],
     ["st-qa", "문답"],
     ["st-rubric", "채점 기준"],
@@ -193,6 +194,23 @@ function guideHtml(g) {
       : "") +
     (compare ? `<h3 id="st-compare">감별 비교표</h3>${compare}` : "") +
     (pit ? `<h3 id="st-pitfalls">놓치기 쉬운 것</h3>${pit}` : "")
+  );
+}
+
+// 진찰 방법 카드 — 기본 임상술기 지침(한국의과대학·의학전문대학원협회, 허가받아 사용)을 바탕으로 정리한 진찰 순서.
+// 접힌 카드로 두고, 펼치면 단계·말할 문장·놓치기 쉬운 것이 나온다.
+function examCardHtml(e, open = false) {
+  const steps = (e.steps || [])
+    .map((s) => `<div class="ex-step"><h5>${esc(s.title)}</h5><ol>${(s.items || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>`)
+    .join("");
+  const say = (e.say || []).length ? `<div class="ex-say"><span class="tag">이렇게 말한다</span>${e.say.map((x) => `<div class="script-q">“${esc(x)}”</div>`).join("")}</div>` : "";
+  const tips = (e.tips || []).length ? `<div class="ex-tips"><span class="tag tag-danger">놓치기 쉬운 것</span><ul>${e.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  return (
+    `<details class="study-card exam-card" id="ex-${esc(e.key)}"${open ? " open" : ""}>` +
+    `<summary><b>${esc(e.name)}</b>${e.when ? ` <span class="ex-when">${esc(e.when)}</span>` : ""}</summary>` +
+    say + steps + tips +
+    (e.source ? `<p class="hint ex-src">출처: ${esc(e.source)}</p>` : "") +
+    `</details>`
   );
 }
 
@@ -318,6 +336,28 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     indexReady ||= fetchIndex();
     return indexReady;
   }
+  // 진찰 방법 카드 모음 — 주제를 처음 열 때 한 번 받는다. 없거나 실패하면 빈 목록(주제 화면은 그대로 보인다).
+  let examsReady = null;
+  function getExams() {
+    examsReady ||= fetch("study/exams.json", { cache: "no-cache" })
+      .then((res) => (res.ok ? res.json() : { exams: [] }))
+      .then((d) => d.exams || [])
+      .catch(() => {
+        examsReady = null;
+        return [];
+      });
+    return examsReady;
+  }
+  async function showExams() {
+    current = null;
+    $("stTopicWrap")?.classList.add("hidden");
+    startBtn?.classList.add("hidden");
+    const exams = await getExams();
+    body.innerHTML =
+      `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
+      `<h3>진찰 방법 모음</h3><p class="hint">여러 주제에서 함께 쓰는 진찰의 순서와 말할 문장입니다. 기본 임상술기 지침을 바탕으로 정리했습니다.</p>` +
+      (exams.length ? exams.map((e) => examCardHtml(e)).join("") : `<p class="hint">아직 준비된 카드가 없습니다.</p>`);
+  }
   async function fetchIndex() {
     try {
       const res = await fetch("study/index.json", { cache: "no-cache" });
@@ -348,7 +388,8 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       const set = setFilter && EXAM_SETS[setFilter];
       const shown = set ? set.topics.map((n) => topics.find((t) => t.name === n)).filter(Boolean) : topics;
       body.innerHTML = topics.length
-        ? (set
+        ? `<div class="st-setbar"><span class="hint">주제를 고르거나, 여러 주제에 함께 쓰는 진찰 순서를 보세요.</span><button type="button" class="btn ghost small" data-exams>진찰 방법 모음</button></div>` +
+          (set
             ? `<div class="st-setbar"><b>${esc(set.label)} ${shown.length}개 주제</b>` +
               `<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></div>` +
               gridHtml(shown, getRecords ? getRecords() : [], { flat: true })
@@ -359,8 +400,13 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     if (!topicCache.has(key)) body.innerHTML = `<p class="hint">불러오는 중…</p>`;
     try {
       const d = await getTopic(key);
+      const allExams = d.exams?.length ? await getExams() : [];
       if (select.value !== key) return; // 그새 다른 주제를 골랐다
       current = d;
+      const myExams = (d.exams || []).map((k) => allExams.find((e) => e.key === k)).filter(Boolean);
+      const examsHtml = myExams.length
+        ? `<h3 id="st-exams">진찰 방법</h3><p class="hint">이 주제에서 쓰는 진찰입니다. 눌러서 순서와 말할 문장을 펼쳐 보세요.</p>` + myExams.map((e) => examCardHtml(e)).join("")
+        : "";
       // 가이드가 있으면 질문 흐름과 비교표가 중심이고, 진단별 카드는 "자세히", 채점표는 접어 둔다.
       // 가이드가 아직 없는 주제는 감별 목록과 진단별 카드가 중심이다.
       const dxList = `<ol class="study-dx">${d.scenarios.map((s) => `<li>${esc(s.dx)}</li>`).join("")}</ol>`;
@@ -370,6 +416,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
         (d.guide
           ? guideHtml(d.guide)
           : `<h3>감별 진단 ${d.scenarios.length}가지</h3>${dxList}<p class="hint">면담에서는 이 가운데 하나가 무작위로 나옵니다. 이 주제의 면담 흐름 가이드는 준비 중입니다.</p>`) +
+        examsHtml +
         `<h3 id="st-matrix">진단별 단서 비교</h3><p class="hint">면담에서 환자가 실제로 말하는 내용과 진찰 소견입니다. 진단을 하나씩 골라 보거나, 전체 표로 견주어 볼 수 있습니다.</p>` +
         matrixHtml(d.scenarios) +
         `<h3 id="st-qa">진단별 문답</h3><p class="hint">진단마다 꼭 물어야 하는 질문과 환자의 답입니다.</p>` +
@@ -432,6 +479,10 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       const box = dx.closest(".mx");
       box.querySelectorAll(".mx-dx-btn").forEach((b) => b.classList.toggle("on", b === dx));
       box.querySelectorAll(".mx-one").forEach((dl) => dl.classList.toggle("on", dl.dataset.i === dx.dataset.mxDx));
+    }
+    if (e.target.closest("[data-exams]")) {
+      showExams();
+      window.scrollTo({ top: 0 });
     }
     if (e.target.closest("[data-set-clear]")) {
       setFilter = null;

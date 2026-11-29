@@ -682,5 +682,11 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "ear",
+  "neck",
+  "lung",
+  "meningeal"
+ ]
 }

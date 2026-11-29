@@ -866,5 +866,10 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "lung",
+  "heart",
+  "vascular"
+ ]
 }

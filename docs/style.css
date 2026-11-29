@@ -1632,6 +1632,14 @@ html { scrollbar-gutter: stable; }
 .study-card li { margin: 3px 0; }
 .study-card .hint { margin: 4px 0 0; }
 .study-card > :last-child { margin-bottom: 14px; }
+/* 진찰 방법 카드 — 단계별 순서, 말할 문장, 놓치기 쉬운 것 */
+.exam-card .ex-when { font-size: 0.82rem; color: var(--muted); margin-left: 6px; }
+.exam-card .ex-step h5 { margin: 12px 0 4px; font-size: 0.88rem; color: var(--accent); }
+.exam-card .ex-step ol { margin: 0 0 4px 1.3em; padding: 0; }
+.exam-card .ex-step li { margin: 3px 0; line-height: 1.5; }
+.exam-card .ex-say, .exam-card .ex-tips { margin: 10px 0 0; }
+.exam-card .ex-say .tag, .exam-card .ex-tips .tag { display: inline-block; margin-bottom: 4px; }
+.exam-card .ex-src { font-size: 0.78rem; }
 .study-pos li::marker { content: "＋ "; color: var(--ok); }
 .study-neg li::marker { content: "－ "; color: var(--muted); }
 .study-flags .q { color: var(--muted); }

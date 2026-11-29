@@ -932,5 +932,11 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "eye",
+  "mmse",
+  "cn",
+  "meningeal"
+ ]
 }

@@ -703,5 +703,13 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "bp",
+  "eye",
+  "ear",
+  "heart",
+  "cn",
+  "cerebellar"
+ ]
 }

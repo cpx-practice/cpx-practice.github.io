@@ -823,5 +823,10 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "neck",
+  "motor-sensory",
+  "cerebellar"
+ ]
 }

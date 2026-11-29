@@ -784,5 +784,11 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "eye",
+  "cn",
+  "motor-sensory",
+  "meningeal"
+ ]
 }

@@ -898,5 +898,10 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "cn",
+  "motor-sensory",
+  "cerebellar"
+ ]
 }

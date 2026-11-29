@@ -818,5 +818,8 @@
     ]
    }
   ]
- }
+ },
+ "exams": [
+  "motor-sensory"
+ ]
 }
