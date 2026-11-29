@@ -19,7 +19,7 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/f
 import { TOPICS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
-import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason, reconcileRecord } from "./scoring.js";
+import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 import { EXAM_SETS } from "./examSets.js";
 import { parseEvalItems, stripEvalItems, findReason, applyMarkChanges, reopenText, freeCountText } from "./export.js";
@@ -726,6 +726,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           <span class="score">${esc(total)}</span>
         </div>
         ${record.fatal ? `<div class="iv-eval-fatal">미흡 사유: ${esc(fatalReason(record))}</div>` : ""}
+        ${missedRequired(record) ? `<div class="iv-eval-missed">빠지거나 어긋난 필수 검사: ${esc(missedRequired(record))}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
         ${mock && !mock.finished ? mockNextHtml(record, topic) : `<div class="iv-next">
           ${topic && topic !== "무작위" && [...topicSelect.options].some((o) => o.value === topic)
@@ -1312,6 +1313,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         }
         // 점수가 높은데 등급만 미흡이면 왜 그런지 보여야 한다 — 이유를 채점문 맨 앞에 붙여 결과 창과 기록에 함께 남긴다.
         if (record.fatal) shown = `미흡 사유: ${fatalReason(record)}\n\n${shown}`;
+        // 이 주제의 필수 검사 가운데 빠지거나 어긋난 것 — 모델이 Safety 근거를 "필수/학생" 형식으로 잘 쓰지 않아 기록 칸에서 따로 보여 준다.
+        const missed = missedRequired(record);
+        if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
         showEvalResult(record, shown, record.topic || topicLabel, scored);
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
         await saveRecord(record, shown);

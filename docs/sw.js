@@ -1,5 +1,5 @@
 // 홈 화면에 추가한 앱이 인터넷이 약한 곳에서도 열리게 하는 서비스 워커.
-//  - 공부 자료(study/*.json): 저장해 둔 것을 바로 보여 주고, 뒤에서 새 것으로 바꿔 둔다.
+//  - 공부 자료(study/*.json): 서버에서 새로 받고, 느리거나 못 받을 때만 저장본을 쓴다.
 //  - 사이트 파일(html·js·css·아이콘): 늘 서버에서 새로 받고, 못 받을 때만 저장본을 쓴다
 //    (배포한 새 코드가 늦게 반영되는 일이 없게).
 //  - 다른 주소(로그인·면담 서버·음성 모델)는 건드리지 않는다. 면담은 인터넷이 있어야 한다.
@@ -19,16 +19,21 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // 공부 자료는 서버 것을 먼저 받는다 — 저장본을 먼저 보여 주면 배포 직후 첫 방문에 옛 자료(새 카드 없음)가 보였다(2026-11-29).
+  // 서버가 2.5초 안에 답하지 않거나 끊겨 있으면 저장본을 쓴다(약한 인터넷·오프라인).
   if (url.pathname.startsWith("/study/") && url.pathname.endsWith(".json")) {
     e.respondWith(
       caches.open(STUDY).then(async (cache) => {
-        const hit = await cache.match(req, { ignoreSearch: true });
         const fresh = fetch(req)
           .then((res) => {
             if (res.ok) cache.put(req, res.clone());
             return res;
           })
           .catch(() => null);
+        const slow = new Promise((r) => setTimeout(() => r("slow"), 2500));
+        const first = await Promise.race([fresh, slow]);
+        if (first && first !== "slow") return first;
+        const hit = await cache.match(req, { ignoreSearch: true });
         if (hit) {
           e.waitUntil(fresh);
           return hit;

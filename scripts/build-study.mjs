@@ -179,7 +179,13 @@ function scenarioClues(s) {
 
 // 채점표 원본은 채점에 그대로 쓰이므로 건드리지 않고, 공부 화면에 보일 사본만 손질한다.
 // 채점자를 위한 설명(공통 배점표의 어느 칸을 대신하는지, SKILL.md 규칙 이름, 시나리오 ID)은 학생에게 뜻이 없다.
-const unifyTerms = (json) => json.replace(/갑상선/g, "갑상샘");
+// 사람 이름이 붙은 징후는 학생 화면에서 한글로 적는다 — 감별표에 영문과 한글이 섞여 보였다(2026-11-30 점검). 카드 원본은 그대로.
+const EPONYMS = [
+  ["McBurney", "맥버니"], ["Murphy", "머피"], ["Rovsing", "롭싱"], ["Kernig", "케르니그"], ["Brudzinski", "브루진스키"],
+  ["Romberg", "롬베르크"], ["Tanner", "태너"], ["Courvoisier", "쿠르부아지에"], ["McMurray", "맥머리"], ["Lachman", "라흐만"], ["Koplik", "코플릭"],
+];
+const unifyTerms = (json) =>
+  EPONYMS.reduce((s, [en, ko]) => s.replace(new RegExp(`\\b${en}\\b`, "g"), ko), json.replace(/갑상선/g, "갑상샘"));
 
 function studentChecklist(md, scenarios) {
   const names = Object.fromEntries(scenarios.map((s) => [s.id, s.dx]));

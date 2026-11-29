@@ -181,6 +181,11 @@ const noteOf = (v) => {
  * - fatalReason(해당한 미흡 기준)이 있는데 fatal 이 false → true
  * 바꾼 내역은 auditMarks 와 같은 모양({label, from, to, reason})으로 돌려준다.
  */
+/** 이 주제의 필수 검사 가운데 학생 계획에서 빠지거나 어긋난 것(모델이 기록 블록에 적은 값). 없으면 빈 문자열. */
+export function missedRequired(record) {
+  return noteOf(record && record.missedRequired).slice(0, 200);
+}
+
 export function reconcileRecord(record) {
   const changes = [];
   if (!record || typeof record !== "object") return changes;

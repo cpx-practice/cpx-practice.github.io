@@ -1266,6 +1266,16 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   font-size: 0.88rem;
   line-height: 1.5;
 }
+.iv-eval-missed {
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
 .iv-score { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 8px 0 12px; }
 .iv-score td { padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .iv-score td:nth-child(2), .iv-score td:nth-child(3) { text-align: right; white-space: nowrap; }
@@ -1477,6 +1487,11 @@ td.note { max-width: 380px; line-height: 1.5; }
   cursor: pointer;
 }
 .btn-del:hover, .btn-del:focus-visible { color: var(--danger-text); }
+/* 손가락으로 누르는 화면에서는 작은 글자 버튼도 누를 자리를 넉넉히 준다(겉모습은 그대로, 2026-11-30 점검: 19~22px 였다). */
+@media (pointer: coarse) {
+  .btn-del, .topbar nav .subtab.toplink { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  .btn-del { padding: 6px 10px; }
+}
 
 /* 영역별 성취율: 이름이 세로로 깨지지 않게 칸을 넓히고 줄바꿈을 막는다. */
 .sbar { grid-template-columns: 132px 1fr auto; gap: 12px; }
