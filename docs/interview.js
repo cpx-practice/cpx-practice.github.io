@@ -19,11 +19,12 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/f
 import { TOPICS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { writeReport, reportErrorText } from "./reportId.js";
-import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
-import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, compareWithPrevious, weakItems, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
-import { matchTopic } from "./topics.js";
+import { escapeHtml as esc } from "./markdown.js";
+import { evalCardHtml, againHtml, mockNextHtml } from "./evalView.js";
+import { stripMetaNotes, looksLikeEvaluation, extractRecord, stripRecordBlock, buildTranscript, buildRecordDocs } from "./evalRecord.js";
+import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { EXAM_SETS } from "./examSets.js";
-import { parseEvalItems, stripEvalItems, findReason, applyMarkChanges, reopenText, freeCountText } from "./export.js";
+import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
 
@@ -87,25 +88,8 @@ const PROVIDERS = {
 const MAX_TURNS = 80; // 학생 메시지 기준. 버그로 인한 무한루프 등으로부터의 안전장치일 뿐 — 비용은 학생 본인 몫이라 낮게 잡을 이유는 없다.
 const $ = (id) => document.getElementById(id);
 
-// 전사용 — 환자 답 가운데 괄호로만 된 줄은 진찰 소견(서술자)이라 "진찰:"로, 나머지는 "환자:"로 붙인다.
-export function transcriptReply(text) {
-  const out = [];
-  let said = [];
-  const flush = () => {
-    while (said.length && !said[said.length - 1].trim()) said.pop();
-    if (said.length) out.push(`환자: ${said.join("\n")}`);
-    said = [];
-  };
-  for (const line of String(text || "").split("\n")) {
-    const m = line.trim().match(/^[(（]([^()（）]*)[)）]$/);
-    if (m) {
-      flush();
-      out.push(`진찰: ${m[1].trim()}`);
-    } else if (line.trim() || said.length) said.push(line);
-  }
-  flush();
-  return out.join("\n") || "환자: ";
-}
+// 전사 변환(transcriptReply)은 evalRecord.js 로 옮겼다. 예전 import 경로를 위해 다시 내보낸다.
+export { transcriptReply } from "./evalRecord.js";
 
 // 주제 카드들의 Red flag 질문 — 채점 확인(auditMarks)이 학생이 이 주제의 위험 신호를 하나라도 물었는지 볼 때 쓴다.
 // 공부 자료(study/*.json)에 카드에서 뽑은 질문이 있다. 못 불러오면 그 확인만 건너뛴다.
@@ -550,27 +534,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (on) $("btnCueEval").focus();
   }
 
-  // 코드가 계산한 항목별 점수표 (scoring.js). AI 가 적은 숫자는 쓰지 않는다.
-  // 점수 표 하나에 항목·평가·점수와 채점문의 근거를 합친다. 근거는 항목 이름 아래 작은 글씨로 붙는다.
-  const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
-  function scoreTableHtml(scored, items = []) {
-    if (!scored) return "";
-    let section = "";
-    const body = scored.rows
-      .map((r) => {
-        if (r.subtotal) return `<tr class="sub"><td>${esc(r.section)} 소계</td><td></td><td>${r.got} / ${r.pts}</td></tr>`;
-        const head = r.section !== section ? `<tr class="sec"><th colspan="3">${esc(r.section)}</th></tr>` : "";
-        section = r.section;
-        const why = findReason(items, r.label);
-        return (
-          head +
-          `<tr class="item"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}</td>` +
-          `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
-        );
-      })
-      .join("");
-    return `<table class="iv-score"><tbody>${body}</tbody></table>`;
-  }
+  // 점수 표·복습·비교·모의고사 요약 등 결과 창 HTML 은 evalView.js 에 있다.
 
   // 채점 결과는 대화창 안이 아니라 별도 창(#ivResultBackdrop)으로 보여 준다. 창을 닫아도 면담 화면의
   // "결과 보기" 버튼으로 다시 열 수 있다.
@@ -671,31 +635,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     }
   });
 
-  // 복습 — 점수가 깎인 병력청취 항목을 공부 탭의 같은 주제 가이드로 잇는다.
-  // 채점표는 모든 주제가 같은 큰 항목이라 "몇 번째 단계를 놓쳤다"까지는 못 짚고, 그 항목을 익히는 가이드 부분으로 보낸다.
-  const REVIEW_LINKS = {
-    "주호소&현병력": ["hpi", "현병력 질문"],
-    "Red Flag/감별진단": ["redflag", "위험 신호·배제 질문"],
-    "과거력·약물력·가족력·사회력": ["pmh", "과거력·약 질문"],
-    "Safety Netting": ["pitfalls", "놓치기 쉬운 것"],
-  };
-  function reviewHtml(scored, topic) {
-    if (!onStudy || !topic || topic === "무작위") return "";
-    const missed = (scored?.rows || []).filter((r) => !r.subtotal && (r.mark === "X" || r.mark === "△") && REVIEW_LINKS[r.label]);
-    const list = missed
-      .map((r) => {
-        const [sec, name] = REVIEW_LINKS[r.label];
-        return `<li><span class="mk ${MARK_CLASS[r.mark]}">${esc(r.mark)}</span> ${esc(r.label)} → <button type="button" class="linklike" data-study="${sec}">${esc(name)} 보기</button></li>`;
-      })
-      .join("");
-    return (
-      `<div class="iv-review"><div class="iv-review-head">복습하기</div>` +
-      (list
-        ? `<p class="hint">점수가 깎인 항목을 공부 탭의 「${esc(topic)}」 가이드에서 다시 볼 수 있습니다.</p><ul>${list}</ul>`
-        : `<p class="hint">병력청취 항목은 잘 챙겼습니다. 「${esc(topic)}」 가이드로 다른 진단도 훑어보세요.</p>`) +
-      `<button type="button" class="btn small" data-study="">이 주제 공부하기</button></div>`
-    );
-  }
   // 결과 창의 "같은 주제로 다시" · "무작위로 새 면담" — 이 면담을 끝내고 그 주제로 곧바로 새 면담을 시작한다.
   // 같은 주제여도 시나리오는 다시 무작위로 뽑힌다.
   $("ivResultBody").addEventListener("click", (e) => {
@@ -715,54 +654,30 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   });
 
   function showEvalResult(record, mdText, topic, scored) {
-    const total = typeof record.total === "number" ? `${record.total} / 100` : "";
-    // 항목별 근거는 점수 표에 합치고, 채점문에는 잘한 점·개선점·조정 항목만 남긴다.
-    // 항목 줄을 못 읽었거나 점수 표가 없으면(예전 형식) 채점문을 그대로 보여 준다.
-    const items = scored ? parseEvalItems(mdText) : [];
-    const narrative = items.length >= 2 ? stripEvalItems(mdText) : mdText;
-    $("ivResultBody").innerHTML = `
-      <div class="iv-eval-card">
-        <div class="iv-eval-head">
-          <span class="grade">${esc(record.grade || "채점 완료")}</span>
-          <span class="score">${esc(total)}</span>
-        </div>
-        ${record.fatal ? `<div class="iv-eval-fatal">미흡 사유: ${esc(fatalReason(record))}</div>` : ""}
-        ${missedRequired(record) ? `<div class="iv-eval-missed">빠지거나 어긋난 필수 검사: ${esc(missedRequired(record))}</div>` : ""}
-        ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
-        ${mock && !mock.finished ? mockNextHtml(record, topic) : `<div class="iv-next">
-          ${topic && topic !== "무작위" && [...topicSelect.options].some((o) => o.value === topic)
-            ? `<button type="button" class="btn small primary" data-again="${esc(topic)}">같은 주제로 다시</button>`
-            : ""}
-          <button type="button" class="btn small" data-again="">무작위로 새 면담</button>
-        </div>`}
-        ${compareHtml(record, topic)}
-        ${scoreTableHtml(scored, items)}
-        ${reviewHtml(scored, topic)}
-        <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
-      </div>`;
+    let nextHtml;
+    if (mock && !mock.finished) {
+      mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
+      nextHtml = mockNextHtml(mock);
+      if (mock.results.length >= mock.total) mock.finished = true; // 결과 창을 닫고 나가면 btnEndInterview 가 홈으로 보낸다
+    } else {
+      nextHtml = againHtml(topic, [...topicSelect.options].some((o) => o.value === topic));
+    }
+    $("ivResultBody").innerHTML = evalCardHtml({
+      record,
+      mdText,
+      topic,
+      scored,
+      nextHtml,
+      // 같은 주제를 전에 면담한 적이 있으면 그때와 견준다(관리자 기능 스위치 compare).
+      records: getRecords && getFeatures && getFeatures().compare ? getRecords() : null,
+      canStudy: !!onStudy,
+    });
     $("ivResultBody").dataset.topic = topic || "";
     $("ivResultBody").scrollTop = 0;
     evalDone = true;
     stopTimer();
     resultReopen.classList.remove("hidden");
     openResult();
-  }
-
-  // 같은 주제를 전에 면담한 적이 있으면 그때와 견준다 — 무엇이 나아졌는지 바로 보이게.
-  function compareHtml(record, topic) {
-    const t = topic && matchTopic(topic);
-    if (!t || !getRecords || !(getFeatures && getFeatures().compare)) return "";
-    const cmp = compareWithPrevious(getRecords(), (r) => matchTopic(r.topic)?.name === t.name, record);
-    if (!cmp) return "";
-    const sign = cmp.delta > 0 ? `+${cmp.delta}` : `${cmp.delta}`;
-    const list = (arr) => arr.map((c) => `${esc(c.label)} ${esc(c.from)}→${esc(c.to)}`).join(", ");
-    return (
-      `<div class="iv-compare ${cmp.delta >= 0 ? "up" : "down"}">` +
-      `<b>지난번과 비교</b> ${cmp.prevScore}점 → ${esc(String(record.total))}점 (${sign})` +
-      (cmp.better.length ? `<div>나아진 항목: ${list(cmp.better)}</div>` : "") +
-      (cmp.worse.length ? `<div>떨어진 항목: ${list(cmp.worse)}</div>` : "") +
-      `</div>`
-    );
   }
 
   // ---------------- 모의고사 (실험 기능 — 관리자가 켜야 시작 화면에 보인다) ----------------
@@ -776,25 +691,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const have = new Set([...topicSelect.options].map((o) => o.value));
     const opts = pool.filter((v) => v && have.has(v) && !used.has(v));
     return opts.length ? opts[Math.floor(Math.random() * opts.length)] : "";
-  }
-  function mockNextHtml(record, topic) {
-    mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
-    const n = mock.results.length;
-    if (n < mock.total) {
-      return `<div class="iv-next"><span class="hint">모의고사 ${n}/${mock.total} 끝</span>` +
-        `<button type="button" class="btn small primary" data-mock-next>다음 문제 (${n + 1}/${mock.total})</button>` +
-        `<button type="button" class="btn small" data-mock-stop>그만하기</button></div>`;
-    }
-    const scored = mock.results.filter((r) => typeof r.total === "number");
-    const avg = scored.length ? Math.round(scored.reduce((s, r) => s + r.total, 0) / scored.length) : null;
-    const weak = weakItems(mock.results, { n: mock.total, min: 2 }).slice(0, 3);
-    const html =
-      `<div class="iv-mock-summary"><b>모의고사 결과</b>${mock.set ? ` (${mock.set.toUpperCase()} · ${mock.mode === "answer" ? "정답 질환" : "감별부터"})` : ""} ${mock.total}문제${avg !== null ? ` · 평균 ${avg}점` : ""}` +
-      `<ol>${mock.results.map((r) => `<li>${esc(r.topic)} ${r.total ?? "-"}점</li>`).join("")}</ol>` +
-      (weak.length ? `<div>자주 깎인 항목: ${weak.map((w) => `${esc(w.label)} ${Math.round(w.ratio * 100)}%`).join(", ")}</div>` : "") +
-      `</div><div class="iv-next"><button type="button" class="btn small primary" data-mock-stop>모의고사 끝내기</button></div>`;
-    mock.finished = true; // 결과 창을 닫고 나가면 btnEndInterview 가 홈으로 보낸다
-    return html;
   }
   $("ivResultBody").addEventListener("click", (e) => {
     if (e.target.closest("[data-mock-stop]")) {
@@ -1382,32 +1278,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     }
   });
 
-  // 평가처럼 생긴 답인지 — 기록 블록 없이 즉흥 평가문을 환자 말풍선에 쓰는 일도 있었다.
-  // cpx-worker/src/aiLimits.js 의 looksLikeEvaluation 과 같은 기준이다.
-  // 지문·소견 괄호는 두고, 학생·규칙·역할을 말하는 괄호만 지운다.
-  const META_NOTE = /\([^()]*(학생|질문은|역할|규칙|시뮬레이션|프롬프트)[^()]*\)\s*/g;
-  function stripMetaNotes(text) {
-    return String(text || "").replace(META_NOTE, "").trim();
-  }
-
-  const EVAL_MARKERS = ["평가를 시작", "채점", "CPX", "병력청취", "병력 청취", "PPI", "잘한 점", "개선점", "총점", "Safety Netting", "신체 진찰 (", "종합 의견"];
-  function looksLikeEvaluation(t) {
-    if (extractRecord(t)) return true;
-    return EVAL_MARKERS.filter((m) => String(t || "").includes(m)).length >= 2;
-  }
-
-  function extractRecord(text) {
-    const m = /```cpx-record\s*([\s\S]*?)```/.exec(text || "");
-    if (!m) return null;
-    try {
-      return JSON.parse(m[1].trim());
-    } catch {
-      return null;
-    }
-  }
-  function stripRecordBlock(text) {
-    return (text || "").replace(/```cpx-record[\s\S]*?```/, "").trim();
-  }
+  // 기록 블록 꺼내기·평가문 판별·메타 괄호 지우기는 evalRecord.js 에 있다.
 
   // ---------------- 기록 저장 ----------------
 
@@ -1423,37 +1294,22 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       /* 못 읽으면 보수적으로 저장 안 함 */
     }
 
-    // 전사는 학생이 "평가"를 입력하기 전까지의 문진·진찰만이다. "평가"와 그 뒤의 채점문은 "채점 결과"에 따로 저장된다.
-    const cut = history.findIndex((h) => h.role === "user" && /^\s*평가\s*$/.test(h.text));
-    const script = (cut >= 0 ? history.slice(0, cut) : history)
-      .map((h) => (h.role === "user" ? `의사: ${h.text}` : transcriptReply(h.text)))
-      .join("\n\n");
+    const script = buildTranscript(history);
     const docId = doc(collection(db, "records")).id;
-
-    const detail = { uid: user.uid, createdAt: serverTimestamp() };
-    if (evalText) detail.evaluationChunks = chunkText(evalText);
-    if (consent && script) detail.transcriptChunks = chunkText(script);
-    await setDoc(doc(db, "recordDetails", docId), detail);
-
-    const rec = {
+    const { detail, rec } = buildRecordDocs({
       uid: user.uid,
-      source: "web",
-      topic: record.topic || topicLabel || "무작위",
-      grade: record.grade || "",
-      note: record.summary || "",
-      hasEvaluation: !!evalText,
-      hasTranscript: !!(consent && script),
-      sessionId: sessionId || "",
+      record,
+      evalText,
+      script,
+      consent,
+      topicLabel,
+      sessionId,
       aiModel: `${currentProvider()}/${lastModelUsed || getModel()}`,
       createdAt: serverTimestamp(),
-    };
-    if (typeof record.total === "number") rec.totalScore = record.total;
-    if (typeof record.history === "number") rec.historyScore = record.history;
-    if (typeof record.pe === "number") rec.peScore = record.pe;
-    if (typeof record.ppi === "number") rec.ppiScore = record.ppi;
-    // 항목별 표시(대화 확인으로 조정한 뒤의 값) — 홈 화면의 "자주 깎이는 항목" 추천에 쓴다.
-    const marks = cleanMarks(record.marks);
-    if (marks) rec.marks = marks;
+      chunk: chunkText,
+    });
+    // 본문을 먼저 쓴다 — 목록(records)에 보이는데 열면 본문이 없는 기록이 생기지 않게.
+    await setDoc(doc(db, "recordDetails", docId), detail);
     await setDoc(doc(db, "records", docId), rec);
   }
 
