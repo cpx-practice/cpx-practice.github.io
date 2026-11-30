@@ -1,9 +1,9 @@
 // 면담 탭의 AI 설정(제공자·키·모델)을 계정에 맞춰 다루는 순수 함수들. 화면·Firestore 를 모르므로 노드에서 그대로 검증한다.
 //
-// 키는 기본적으로 브라우저(localStorage)에만 있다. 사용자가 "내 계정에 키 저장"을 켜면 userSecrets/{uid} 에도 둔다
-// (firestore.rules 가 본인만 읽고 쓰게 막는다 — 관리자도 앱에서는 읽지 못한다).
+// 키는 기본적으로 브라우저(localStorage)에만 있다. 사용자가 "내 계정에 키 저장"을 켜면 워커가 D1 에 계정별로 둔다
+// (워커 /interview/ai/keys, 비밀값이 있으면 AES-GCM 으로 암호화 — cpx-worker/src/aiKeyStore.js). Firestore 에는 두지 않는다.
 
-// firestore.rules 의 userSecrets 규칙이 허용하는 제공자와 같아야 한다. "free"(키 없음)는 저장할 키가 없다.
+// 워커 aiKeyStore.js 의 KEY_PROVIDERS 와 같아야 한다(test/crossRepo.test.mjs 가 확인). "free"(키 없음)는 저장할 키가 없다.
 export const KEY_PROVIDERS = ["gemini", "openai", "anthropic", "openrouter"];
 const MAX_VALUE_CHARS = 400; // API 키·모델 이름보다 훨씬 넉넉하다 — 엉뚱한 긴 글을 계정에 올리지 않는 안전장치
 
@@ -31,7 +31,7 @@ export function claimConfig(config, uid) {
 }
 
 /**
- * 계정에 저장된 설정(userSecrets 문서 data)을 로컬 설정에 합친다. 같은 제공자는 계정 쪽이 이긴다.
+ * 계정에 저장된 설정(워커가 돌려준 data)을 로컬 설정에 합친다. 같은 제공자는 계정 쪽이 이긴다.
  * 이 기기에 키가 하나도 없으면(새 기기) 계정에 저장해 둔 제공자도 그대로 쓴다.
  */
 export function mergeCloud(config, data) {
