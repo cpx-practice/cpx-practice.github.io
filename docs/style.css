@@ -2030,4 +2030,10 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 .khpi-list li { break-inside: avoid; padding: 3px 0; font-size: .9rem; }
 .khpi-num { display: inline-block; min-width: 2.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .khpi-none { color: var(--muted); font-size: .8rem; }
+/* 묶인 번호 — "2" 옆에 2-1·2-2 를 겹쳐 적는다 */
+.khpi-list > li:has(> .khpi-sub) { display: flex; align-items: flex-start; }
+.khpi .khpi-sub { list-style: none; padding: 0; margin: 0; }
+.khpi .khpi-sub li { padding: 0 0 3px; margin: 0; }
+.khpi .khpi-sub li:last-child { padding-bottom: 0; }
+.khpi-sub .khpi-num { min-width: 2.6em; }
 @media (max-width: 560px) { .khpi-list { columns: 1; } }

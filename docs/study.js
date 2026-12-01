@@ -276,10 +276,16 @@ export function khpiHtml(studyTopics) {
     if (!groups.has(n)) groups.set(n, []);
     groups.get(n).push(t);
   }
-  // 번호 하나에 주제가 둘이면 하위 번호(2-1, 2-2)로 줄을 나눈다 — 주제 이름 속 "/"(관절통증/부기)와 헷갈리지 않게.
-  const item = (t) =>
-    `<li><span class="khpi-num">${esc(t.num)}</span>${esc(t.name)}${have.has(t.name) ? "" : ` <span class="khpi-none">(사이트 주제 없음)</span>`}</li>`;
-  const line = (n, list) => list.map(item).join("");
+  // 번호 하나에 주제가 둘이면 그 번호 옆에 하위 번호(2-1, 2-2)를 겹쳐 적는다 — 48개 번호는 그대로 보이고,
+  // 주제 이름 속 "/"(관절통증/부기)와도 헷갈리지 않게.
+  const name = (t) => `${esc(t.name)}${have.has(t.name) ? "" : ` <span class="khpi-none">(사이트 주제 없음)</span>`}`;
+  const item = (t) => `<li><span class="khpi-num">${esc(t.num)}</span>${name(t)}</li>`;
+  const line = (n, list) =>
+    list.length === 1
+      ? item(list[0])
+      : `<li><span class="khpi-num">${esc(n)}</span><ul class="khpi-sub">${list
+          .map((t) => `<li><span class="khpi-num">${esc(t.num)}</span>${name(t)}</li>`)
+          .join("")}</ul></li>`;
   const main = [...groups].filter(([n]) => Number(n) <= 48);
   const skills = groups.get("49") || [];
   const splitCount = main.filter(([, list]) => list.length > 1).length;
