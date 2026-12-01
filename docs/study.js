@@ -276,10 +276,10 @@ export function khpiHtml(studyTopics) {
     if (!groups.has(n)) groups.set(n, []);
     groups.get(n).push(t);
   }
-  const line = (n, list) => {
-    const names = list.map((t) => (have.has(t.name) ? esc(t.name) : `${esc(t.name)} <span class="khpi-none">(사이트 주제 없음)</span>`)).join(" · ");
-    return `<li><span class="khpi-num">${esc(n)}</span>${names}</li>`;
-  };
+  // 번호 하나에 주제가 둘이면 하위 번호(2-1, 2-2)로 줄을 나눈다 — 주제 이름 속 "/"(관절통증/부기)와 헷갈리지 않게.
+  const item = (t) =>
+    `<li><span class="khpi-num">${esc(t.num)}</span>${esc(t.name)}${have.has(t.name) ? "" : ` <span class="khpi-none">(사이트 주제 없음)</span>`}</li>`;
+  const line = (n, list) => list.map(item).join("");
   const main = [...groups].filter(([n]) => Number(n) <= 48);
   const skills = groups.get("49") || [];
   const splitCount = main.filter(([, list]) => list.length > 1).length;
@@ -288,7 +288,7 @@ export function khpiHtml(studyTopics) {
     `<p class="hint">번호 하나에 두 주제가 묶인 ${splitCount}개는 성격이 달라 따로 연습합니다. 그래서 사이트 주제는 ${have.size}개입니다. ` +
     `"사이트 주제 없음"은 아직 면담·공부 자료가 없는 항목입니다.</p>` +
     `<h4>임상표현 48개</h4><ol class="khpi-list">${main.map(([n, list]) => line(n, list)).join("")}</ol>` +
-    `<h4>기본진료술기 3개</h4><ol class="khpi-list">${skills.map((t) => line(t.num, [t])).join("")}</ol>` +
+    `<h4>기본진료술기 3개</h4><ol class="khpi-list">${skills.map(item).join("")}</ol>` +
     `</details>`
   );
 }
