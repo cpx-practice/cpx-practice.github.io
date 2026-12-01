@@ -379,6 +379,7 @@ registerForm.addEventListener("submit", async (e) => {
     );
     if (profile) Object.assign(profile, { nickname, consentTranscript: consent });
     setConsent.checked = consent;
+    syncConsentLabel();
   } catch {
     /* 계정은 만들어졌다 — 닉네임·동의는 설정 탭에서 다시 정할 수 있다 */
   } finally {
@@ -520,6 +521,7 @@ onAuthStateChanged(auth, async (user) => {
   bootMsg?.classList.add("hidden");
 
   setConsent.checked = profile.consentTranscript === true;
+  syncConsentLabel();
 
   setAdminUi(isAdmin);
   setInterviewTab(isAdmin, profile.aiInterview !== false);
@@ -578,7 +580,13 @@ async function loadProfile(user) {
 }
 
 // ---------- 설정 ----------
+// 체크칸 옆 글자를 켜짐/꺼짐으로 맞춘다 — 예전에는 "저장"이라고만 적혀 저장 버튼처럼 보였다.
+function syncConsentLabel() {
+  const t = setConsent.closest("label")?.querySelector("span");
+  if (t) t.textContent = setConsent.checked ? "켜짐" : "꺼짐";
+}
 setConsent.addEventListener("change", async () => {
+  syncConsentLabel();
   const user = auth.currentUser;
   if (!user) return;
   await setDoc(
@@ -787,7 +795,7 @@ function renderRecords(rows, { resetPaging = false } = {}) {
       <td data-label="총점" class="score">${chip(r.totalScore)}</td>
       <td data-label="병력 /60">${dash(r.historyScore)}</td>
       <td data-label="진찰 /20">${dash(r.peScore)}</td>
-      <td data-label="PPI /20">${dash(r.ppiScore)}</td>
+      <td data-label="관계 /20">${dash(r.ppiScore)}</td>
       <td data-label="총평" class="note"><span class="note-clamp" title="눌러서 펼치기">${escapeHtml(r.note || "")}</span></td>
       <td class="actions">${hasDetail ? '<button class="btn ghost small js-detail">보기</button>' : ""}<button class="btn-del js-del" aria-label="이 기록 삭제">삭제</button></td>
     `;
@@ -874,7 +882,7 @@ async function openDetail(r) {
   const sect = [
     ["병력", r.historyScore],
     ["진찰", r.peScore],
-    ["PPI", r.ppiScore],
+    ["환자-의사 관계", r.ppiScore],
   ].filter(([, v]) => typeof v === "number");
   if (sect.length) bits.push(sect.map(([n, v]) => `${n} ${v}`).join(" · "));
   if (r.grade) bits.push(`등급 ${r.grade}`);

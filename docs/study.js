@@ -278,11 +278,11 @@ function gridHtml(topics, rows, { flat = false } = {}) {
   const card = (t) => {
     const st = stats.get(t.name);
     const meta = st
-      ? `<span class="tg-count">${st.count}회</span>${st.best !== null ? `<span class="score-chip b${band(st.best)}">${st.best}</span>` : ""}`
+      ? `<span class="tg-count">${st.count}회 연습</span>${st.best !== null ? `<span class="tg-best">최고</span><span class="score-chip b${band(st.best)}">${st.best}</span>` : ""}`
       : `<span class="tg-new">미연습</span>`;
     return `<button type="button" class="tg-card${st ? "" : " is-new"}" data-key="${esc(t.key)}">` +
       `<span class="tg-name">${esc(t.name)}</span>` +
-      `<span class="tg-sub">감별 ${t.count}</span>` +
+      `<span class="tg-sub">감별 진단 ${t.count}개</span>` +
       `<span class="tg-meta">${meta}</span></button>`;
   };
   return (
@@ -379,8 +379,9 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
 
   async function show(key) {
     current = null;
-    // 주제 카드 화면에서는 드롭다운이 카드와 겹치므로 숨기고, 주제를 연 뒤에만 "다른 주제"로 보인다.
-    $("stTopicWrap")?.classList.toggle("hidden", !key);
+    // 주제 선택칸(stTopic)은 지금 연 주제를 기억하는 데만 쓰고 화면에는 내지 않는다 — "← 주제 목록" 버튼과
+    // 같은 일을 하는 칸이 둘이라 헷갈렸다(2026-12-01). 주제 이름은 아래 제목으로 보인다.
+    $("stTopicWrap")?.classList.add("hidden");
     startBtn?.classList.add("hidden");
     if (!key) {
       await loadIndex();
@@ -410,8 +411,10 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       // 가이드가 있으면 질문 흐름과 비교표가 중심이고, 진단별 카드는 "자세히", 채점표는 접어 둔다.
       // 가이드가 아직 없는 주제는 감별 목록과 진단별 카드가 중심이다.
       const dxList = `<ol class="study-dx">${d.scenarios.map((s) => `<li>${esc(s.dx)}</li>`).join("")}</ol>`;
+      const topicName = select.selectedOptions[0]?.dataset.name || d.topic || "";
       body.innerHTML =
         `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
+        `<h2 class="st-title">${esc(topicName)}</h2><p class="hint st-title-sub">감별 진단 ${d.scenarios.length}가지</p>` +
         jumpNav(d) +
         (d.guide
           ? guideHtml(d.guide)

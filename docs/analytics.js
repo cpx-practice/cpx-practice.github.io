@@ -35,7 +35,7 @@ export function computeStats(rows) {
   const sections = [
     { key: "historyScore", label: "병력청취", max: MAX.history },
     { key: "peScore", label: "신체진찰", max: MAX.pe },
-    { key: "ppiScore", label: "PPI", max: MAX.ppi },
+    { key: "ppiScore", label: "환자-의사 관계", max: MAX.ppi },
   ].map((s) => {
     const vals = scored.map((r) => r[s.key]).filter((v) => typeof v === "number");
     const mean = avg(vals);
@@ -319,7 +319,7 @@ function renderCases(s) {
         `<td data-label="최근" class="num">-</td>` +
         `<td data-label="병력" class="num sect">-</td>` +
         `<td data-label="진찰" class="num sect">-</td>` +
-        `<td data-label="PPI" class="num sect">-</td>`;
+        `<td data-label="관계" class="num sect">-</td>`;
       body.appendChild(tr);
       continue;
     }
@@ -342,7 +342,7 @@ function renderCases(s) {
       `<td data-label="최근" class="num">${c.latest}</td>` +
       `<td data-label="병력" class="num sect">${n(c.sect.history)}</td>` +
       `<td data-label="진찰" class="num sect">${n(c.sect.pe)}</td>` +
-      `<td data-label="PPI" class="num sect">${n(c.sect.ppi)}</td>`;
+      `<td data-label="관계" class="num sect">${n(c.sect.ppi)}</td>`;
 
     const detail = document.createElement("tr");
     detail.className = "case-detail" + (open ? "" : " hidden");
@@ -357,7 +357,7 @@ function renderCases(s) {
           return (
             `<li><span class="att-date">${d}</span>` +
             `<span class="att-total">${a.total}</span>` +
-            `<span class="att-sect">병력 ${n(a.history)} · 진찰 ${n(a.pe)} · PPI ${n(a.ppi)}</span>` +
+            `<span class="att-sect">병력 ${n(a.history)} · 진찰 ${n(a.pe)} · 관계 ${n(a.ppi)}</span>` +
             (hasDetail(a.rec)
               ? `<button type="button" class="btn ghost small js-open" data-i="${i}">면담 보기</button>`
               : `<span class="att-none">저장된 내용 없음</span>`) +

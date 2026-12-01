@@ -1,16 +1,15 @@
 // 홈 탭 — 사이트를 열면 처음 보는 요약 화면.
-// 면담 바로 시작, 시험 D-day, 주제 진도, 최근 점수 추이, 다음에 할 일, 최근 기록을 한 화면에 모은다.
+// 면담 바로 시작, 주제 진도, 최근 점수 추이, 다음에 할 일, 최근 기록을 한 화면에 모은다.
 // 자료는 모두 이미 불러온 내 기록(getRecords)과 공부 자료 목록(study/index.json)에서 계산한다.
 import { escapeHtml } from "./markdown.js";
 import { matchTopic } from "./topics.js";
 import { weakItems } from "./scoring.js";
-import { fmtDateTime, reopenText, freeCountText } from "./export.js";
+import { fmtDateTime, reopenText } from "./export.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
 const band = (v) => (v >= 90 ? 4 : v >= 80 ? 3 : v >= 70 ? 2 : 1);
 const chip = (v) => (typeof v === "number" ? `<span class="score-chip b${band(v)}">${v}</span>` : "");
-const EXAM_KEY = "cpx-exam-date";
 
 // 면담 탭의 AI 설정(interview.js CONFIG_STORAGE). 무료(키 없이)가 아니거나, 저장해 둔 키가 하나라도 있으면
 // 이미 본인 키가 있는 사람이다 — 키를 넣어 두고 잠시 무료로 돌아간 사람에게도 안내를 띄우지 않는다.
@@ -24,31 +23,6 @@ function usesOwnKey() {
   } catch {
     return false;
   }
-}
-
-function readExamDate() {
-  try {
-    return localStorage.getItem(EXAM_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-function writeExamDate(v) {
-  try {
-    if (v) localStorage.setItem(EXAM_KEY, v);
-    else localStorage.removeItem(EXAM_KEY);
-  } catch {
-    /* 저장이 막힌 브라우저에서는 이번 화면에서만 보인다 */
-  }
-}
-
-// 오늘(한국 날짜)부터 시험일까지 남은 날. 시험일이 지났으면 음수.
-function daysUntil(dateStr) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
 }
 
 export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet } = {}) {
@@ -86,16 +60,9 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     const scored = rows.filter((r) => typeof r.totalScore === "number");
     const canIv = canInterview ? canInterview() : false;
 
-    // --- 시작 + D-day ---
-    const exam = readExamDate();
-    const dd = daysUntil(exam);
-    const ddText = dd === null ? "" : dd > 0 ? `D-${dd}` : dd === 0 ? "D-day" : `D+${-dd}`;
-    let statusText = "";
-    if (status && status.enabled) {
-      statusText = status.canStart
-        ? freeCountText(status) || "오늘 무료 면담 가능"
-        : `무료 한도 소진 · ${reopenText(status.resetsAt).replace(" 다시 열립니다.", " 재개")} (내 Gemini 키로는 가능)`;
-    }
+    // --- 시작 ---
+    // 무료 면담 안내와 키 넣기는 한도가 찼을 때만 보인다 — 평소에 늘 띄우면 처음 오는 사람에게 키 이야기가 먼저 보였다(2026-12-01).
+    const exhausted = !!(status && status.enabled && !status.canStart);
     const hero =
       `<div class="panel home-hero">` +
       `<div class="home-hero-main">` +
@@ -104,21 +71,13 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
         ? `<div class="home-actions"><button type="button" class="btn primary" data-act="start-random">무작위로 면담 시작</button>` +
           `<button type="button" class="btn ghost" data-act="goto" data-view="study">주제 보기</button></div>`
         : `<p class="hint">면담 탭이 꺼진 계정입니다. 관리자에게 문의하세요.</p>`) +
-      (statusText ? `<p class="hint home-status">${esc(statusText)}</p>` : "") +
-      // 무료 면담은 하루 전체 양이 정해져 있다 — 본인 키를 넣으면 그 몫과 상관없이 연습할 수 있다는 것을 늘 보이게 둔다.
-      (canIv && !usesOwnKey()
-        ? `<p class="hint home-ownkey">무료 면담은 하루 횟수가 정해져 있습니다. 내 Gemini 무료 키를 넣으면 횟수 걱정 없이 연습할 수 있습니다. ` +
-          `<button type="button" class="btn-link" data-act="own-key">키 넣기</button></p>`
+      (canIv && exhausted
+        ? `<p class="hint home-status">오늘 무료 면담을 다 썼습니다 · ${esc(reopenText(status.resetsAt).replace(" 다시 열립니다.", " 다시 열림"))}` +
+          (usesOwnKey() ? "" : ` · 내 Gemini 무료 키로는 계속할 수 있습니다. <button type="button" class="btn-link" data-act="own-key">키 넣기</button>`) +
+          `</p>`
         : "") +
-      `</div>` +
-      `<div class="home-dday">` +
-      (ddText
-        ? `<div class="dday-num">${ddText}</div><div class="hint">시험일 ${esc(exam)}</div><button type="button" class="btn-link" data-act="edit-exam">바꾸기</button>`
-        : `<div class="hint">시험일 미설정</div><button type="button" class="btn ghost small" data-act="edit-exam">시험일 입력</button>`) +
-      `<div class="dday-edit hidden"><input type="date" id="homeExamDate" value="${esc(exam)}" aria-label="시험일" />` +
-      `<button type="button" class="btn small primary" data-act="save-exam">저장</button>` +
-      (exam ? `<button type="button" class="btn-link" data-act="clear-exam">지우기</button>` : "") +
-      `</div></div></div>`;
+      `<p class="hint home-help">처음이세요? <button type="button" class="btn-link" data-act="goto" data-view="pair">이용 방법</button>에서 면담·진찰·평가 순서를 볼 수 있습니다.</p>` +
+      `</div></div>`;
 
     // --- 진도 ---
     const stats = new Map();
@@ -163,9 +122,11 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
             : "") +
           `<div class="spark" role="img" aria-label="최근 ${recent.length}회 총점">` +
           recent
-            .map((r) => `<span class="spark-bar b${band(r.totalScore)}" style="height:${Math.max(4, r.totalScore)}%" title="${esc(r.topic || "")} ${r.totalScore}점"></span>`)
+            .map((r) => `<span class="spark-bar b${band(r.totalScore)}" style="height:${Math.max(4, r.totalScore)}%" data-score="${r.totalScore}" title="${esc(r.topic || "")} ${r.totalScore}점"></span>`)
             .join("") +
-          `</div>`
+          `</div>` +
+          `<p class="hint spark-legend">막대 하나가 면담 한 번(왼쪽이 오래된 것) · ` +
+          `<span class="spark-key b4"></span>90+ <span class="spark-key b3"></span>80+ <span class="spark-key b2"></span>70+ <span class="spark-key b1"></span>70 미만</p>`
         : `<p class="hint">채점 기록 없음</p>`) +
       `</div>`;
 
@@ -180,21 +141,21 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     const parts = [
       ["병력청취가", part("historyScore", 60)],
       ["신체진찰이", part("peScore", 20)],
-      ["PPI(환자와의 소통)가", part("ppiScore", 20)],
+      ["환자-의사 관계(PPI)가", part("ppiScore", 20)],
     ].filter(([, v]) => v !== null);
     if (parts.length) {
       const [label, v] = parts.sort((a, b) => a[1] - b[1])[0];
       const name = label.slice(0, -1);
-      todo.push(`<li>최약 영역 <b>${esc(name)}</b> ${Math.round(v * 100)}% <span class="hint">(최근 10회)</span></li>`);
+      todo.push(`<li>가장 약한 영역 <b>${esc(name)}</b> — 최근 10회 평균 득점 ${Math.round(v * 100)}%</li>`);
     }
     // 자주 깎이는 채점 항목 (항목별 표시를 저장하기 시작한 2026-11-24 이후 기록부터 센다)
     const wi = weakItems(rows)[0];
     if (wi) {
       const t = wi.lastTopic && matchTopic(wi.lastTopic);
       todo.push(
-        `<li>자주 깎이는 항목 <b>${esc(wi.label)}</b> ${Math.round(wi.ratio * 100)}% <span class="hint">(최근 ${wi.count}회)</span>` +
+        `<li>자주 깎이는 항목 <b>${esc(wi.label)}</b> — 최근 ${wi.count}회 평균 득점 ${Math.round(wi.ratio * 100)}%` +
           (t
-            ? ` — 최근 <b>${esc(t.name)}</b>에서 깎임 <button type="button" class="btn-link" data-act="study" data-topic="${esc(t.name)}">공부</button>` +
+            ? ` · 최근 <b>${esc(t.name)}</b>에서 깎임 <button type="button" class="btn-link" data-act="study" data-topic="${esc(t.name)}">공부</button>` +
               (canIv ? ` · <button type="button" class="btn-link" data-act="start" data-topic="${esc(t.name)}">다시 면담</button>` : "")
             : "") +
           `</li>`
@@ -204,7 +165,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     const weak = [...stats.entries()].filter(([, s]) => s.last !== null).sort((a, b) => a[1].last - b[1].last)[0];
     if (weak && weak[1].last < 80) {
       todo.push(
-        `<li>최저 점수 주제 <b>${esc(weak[0])}</b> ${chip(weak[1].last)} ` +
+        `<li>최근 점수가 가장 낮은 주제 <b>${esc(weak[0])}</b> ${chip(weak[1].last)} ` +
           `<button type="button" class="btn-link" data-act="study" data-topic="${esc(weak[0])}">공부</button>` +
           (canIv ? ` · <button type="button" class="btn-link" data-act="start" data-topic="${esc(weak[0])}">다시 면담</button>` : "") +
           `</li>`
@@ -250,7 +211,10 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           `<button type="button" class="btn primary" data-act="mock" data-mode="answer">정답 질환으로</button>` +
           `<button type="button" class="btn ghost" data-act="mock" data-mode="differential">감별부터 (주호소만 같음)</button>` +
           `<button type="button" class="btn-link" data-act="mock-study">10개 주제 공부하기</button>` +
-          `</div></div>`
+          `</div>` +
+          `<ul class="hint home-mock-modes"><li><b>정답 질환으로</b> — 시험에 나올 진단 그대로의 케이스가 나옵니다.</li>` +
+          `<li><b>감별부터</b> — 주호소만 같고 진단은 감별 질환 가운데 무작위로 나옵니다.</li></ul>` +
+          `</div>`
         : "";
 
     body.innerHTML = hero + mockCard + `<div class="home-grid">${progress}${trend}${next}${recentList}</div>`;
@@ -278,16 +242,6 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           sel.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }, 0);
-    }
-    else if (act === "edit-exam") {
-      body.querySelector(".dday-edit")?.classList.remove("hidden");
-      $("homeExamDate")?.focus();
-    } else if (act === "save-exam") {
-      writeExamDate($("homeExamDate")?.value || "");
-      render();
-    } else if (act === "clear-exam") {
-      writeExamDate("");
-      render();
     }
   });
 

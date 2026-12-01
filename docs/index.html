@@ -26,6 +26,29 @@
 <!-- 디자인 A(선으로 구획한 단단한 도구형, 2026-11-21 확정). design.css 가 html[data-skin="a"] 에 입힌다. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="design.css" />
+<!-- 화면 모듈을 한꺼번에 미리 받는다. 예전에는 import 를 따라 한 단계씩 받느라 첫 화면 "불러오는 중…"이 4~5초 걸렸다(2026-12-01).
+     모듈 파일을 추가하면 여기도 넣는다 — test/modulepreload.test.mjs 가 빠진 것을 잡는다. -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js" />
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js" />
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js" />
+<link rel="modulepreload" href="app.js" />
+<link rel="modulepreload" href="adminUsage.js" />
+<link rel="modulepreload" href="aikeys.js" />
+<link rel="modulepreload" href="analytics.js" />
+<link rel="modulepreload" href="evalRecord.js" />
+<link rel="modulepreload" href="evalView.js" />
+<link rel="modulepreload" href="examSets.js" />
+<link rel="modulepreload" href="export.js" />
+<link rel="modulepreload" href="home.js" />
+<link rel="modulepreload" href="image.js" />
+<link rel="modulepreload" href="interview.js" />
+<link rel="modulepreload" href="markdown.js" />
+<link rel="modulepreload" href="neuralVoice.js" />
+<link rel="modulepreload" href="reportId.js" />
+<link rel="modulepreload" href="scoring.js" />
+<link rel="modulepreload" href="study.js" />
+<link rel="modulepreload" href="topics.js" />
+<link rel="modulepreload" href="voice.js" />
 </head>
 <body>
   <header class="topbar">
@@ -76,9 +99,9 @@
           <div class="consent">
             <p class="consent-title">저장되는 내용</p>
             <ul>
-              <li>항상 저장: 케이스 주제, 점수(총점·병력청취·신체진찰·PPI), 등급, 총평, 채점 결과 전문</li>
+              <li>항상 저장: 케이스 주제, 점수(총점·병력청취·신체진찰·환자-의사 관계), 등급, 총평, 채점 결과 전문</li>
               <li>선택 저장: <strong>문진 대화 전문</strong> — 환자와 주고받은 내용을 그대로 보관해 나중에 복기할 수 있습니다</li>
-              <li>기록은 본인 계정에서만 보이며, 계정을 삭제하면 함께 지워집니다</li>
+              <li>기록은 본인 계정에서만 보입니다. 탈퇴(계정과 기록 삭제)를 원하면 오류 제보로 알려 주세요</li>
             </ul>
             <label class="check">
               <input type="checkbox" id="registerConsent" checked />
@@ -163,7 +186,7 @@
           <div class="table-wrap">
             <table id="recordTable" class="hidden">
               <thead>
-                <tr><th>날짜</th><th>주제</th><th>총점</th><th>병력<span class="th-max">/60</span></th><th>진찰<span class="th-max">/20</span></th><th>PPI<span class="th-max">/20</span></th><th>총평</th><th></th></tr>
+                <tr><th>날짜</th><th>주제</th><th>총점</th><th>병력<span class="th-max">/60</span></th><th>진찰<span class="th-max">/20</span></th><th>관계<span class="th-max">/20</span></th><th>총평</th><th></th></tr>
               </thead>
               <tbody id="recordBody"></tbody>
             </table>
@@ -206,8 +229,8 @@
           <div class="panel">
             <h2>케이스별 점수</h2>
             <p class="hint">
-              국시원 48개 임상표현 + 기본진료술기 3개. 해본 케이스를 누르면 회차별 점수가 펼쳐지고,
-              회차마다 그때의 면담 내용을 볼 수 있습니다. 병력 / 진찰 / PPI 는 그 케이스의 영역별 평균입니다.
+              전체 주제의 점수입니다. 해본 케이스를 누르면 회차별 점수가 펼쳐지고,
+              회차마다 그때의 면담 내용을 볼 수 있습니다. 병력 / 진찰 / 관계(환자-의사 관계, PPI)는 그 케이스의 영역별 평균입니다.
             </p>
 
             <div class="filters">
@@ -229,7 +252,7 @@
                 <thead>
                   <tr>
                     <th>케이스</th><th class="num">횟수</th><th class="num">평균</th><th class="num">최고</th>
-                    <th class="num">최근</th><th class="num sect">병력</th><th class="num sect">진찰</th><th class="num sect">PPI</th>
+                    <th class="num">최근</th><th class="num sect">병력</th><th class="num sect">진찰</th><th class="num sect">관계</th>
                   </tr>
                 </thead>
                 <tbody id="caseBody"></tbody>
@@ -473,7 +496,7 @@
                 <div class="sl-title">문진 대화 저장</div>
                 <div class="sl-desc">끄면 이후 면담부터 점수와 총평만 저장합니다. 이미 저장된 대화는 기록 탭에서 그 기록을 지우면 함께 지워집니다.</div>
               </div>
-              <label class="check"><input type="checkbox" id="setConsent" /><span>저장</span></label>
+              <label class="check sl-toggle"><input type="checkbox" id="setConsent" aria-label="문진 대화 저장" /><span>켜짐</span></label>
             </li>
             <li>
               <div>

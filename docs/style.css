@@ -285,6 +285,8 @@ td.note { max-width: 220px; white-space: pre-wrap; color: var(--muted); }
   cursor: pointer;
 }
 .check input { width: auto; margin-top: 2px; flex-shrink: 0; }
+/* 설정 목록의 켜짐/꺼짐 — 좁은 칸에서 글자가 한 자씩 세로로 꺾이지 않게 */
+.sl-toggle { white-space: nowrap; flex-shrink: 0; align-items: center; }
 .check.big { font-size: 0.95rem; margin-bottom: 10px; }
 
 /* ---------- 연결 안내 ---------- */
@@ -1842,6 +1844,9 @@ html { scrollbar-gutter: stable; }
 .tg-sub { font-size: 0.78rem; color: var(--muted); }
 .tg-meta { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; margin-top: 2px; }
 .tg-count { color: var(--muted); }
+.tg-best { color: var(--muted); font-size: 0.78rem; margin-left: 6px; }
+.st-title { margin: 12px 0 2px; }
+.st-title-sub { margin: 0 0 10px; }
 .tg-new { color: var(--accent); font-weight: 600; }
 .tg-card.is-new { border-style: dashed; }
 .st-back { margin-bottom: 12px; }
@@ -1877,10 +1882,6 @@ html { scrollbar-gutter: stable; }
 .home-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .home-actions .btn.primary { font-size: 1rem; padding: 10px 18px; }
 .home-status { margin: 10px 0 0; }
-.home-dday { text-align: right; min-width: 150px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.dday-num { font-size: 2rem; font-weight: 800; color: var(--accent); line-height: 1.1; }
-.dday-edit { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
-.dday-edit input { font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
 .btn-link {
   border: none; background: none; padding: 0; font: inherit; font-size: 0.85rem;
   color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
@@ -1899,6 +1900,18 @@ html { scrollbar-gutter: stable; }
 .spark-bar.b2 { background: var(--grade-2); }
 .spark-bar.b3 { background: var(--grade-3); }
 .spark-bar.b4 { background: var(--grade-4); }
+/* 막대 위 점수 — 휴대폰은 마우스를 올릴 수 없어 title 만으로는 점수가 안 보였다 */
+.spark { margin-top: 22px; }
+.spark-bar { position: relative; }
+.spark-bar::after { content: attr(data-score); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: .68rem; line-height: 1.6; color: var(--muted); }
+.spark-legend { margin-top: 6px; font-size: .8rem; }
+.spark-key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 2px 0 6px; vertical-align: baseline; background: var(--grade-1); }
+.spark-key.b2 { background: var(--grade-2); }
+.spark-key.b3 { background: var(--grade-3); }
+.spark-key.b4 { background: var(--grade-4); }
+.home-help { margin-top: 10px; }
+.home-mock-modes { margin: 10px 0 0; padding-left: 18px; }
+.home-mock-modes li { margin: 2px 0; }
 .home-todo { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; line-height: 1.6; }
 .home-recent { list-style: none; margin: 0; padding: 0; }
 .home-recent li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
@@ -1907,7 +1920,6 @@ html { scrollbar-gutter: stable; }
 .home-topic { flex: 1 1 auto; font-weight: 600; }
 @media (max-width: 640px) {
   .home-grid { grid-template-columns: 1fr; }
-  .home-dday { align-items: flex-start; text-align: left; }
   .topbar .who { display: none; }
 }
 
