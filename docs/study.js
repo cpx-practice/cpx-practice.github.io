@@ -2,7 +2,7 @@
 // 자료는 scripts/build-study.mjs 가 cpx-worker 의 카드와 채점표에서 미리 만든 docs/study/*.json 이다(면담 서버를 쓰지 않는다).
 import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
-import { matchTopic } from "./topics.js";
+import { matchTopic, TOPICS } from "./topics.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -263,6 +263,36 @@ function practiceByTopic(rows) {
 const band = (v) => (v >= 90 ? 4 : v >= 80 ? 3 : v >= 70 ? 2 : 1);
 
 // 주제를 고르기 전 첫 화면 — 계통별 카드와 진도.
+/**
+ * 국시원 임상표현 48개 + 기본진료술기 3개와 이 사이트 주제의 대응. 번호 하나에 두 주제가 묶인 것(2·20·25·26·33·34·35)은
+ * 사이트에서 따로 연습하므로 주제 수가 48개보다 많다. 공부 자료가 없는 번호(나쁜 소식 전하기, 기본진료술기)는 따로 표시한다.
+ * 묶인 번호의 국시원 공식 제목은 여기 적지 않는다 — 원문이 없어 두 주제 이름을 이어 보여 준다.
+ */
+export function khpiHtml(studyTopics) {
+  const have = new Set((studyTopics || []).map((t) => t.name));
+  const groups = new Map(); // "2" → [TOPICS 항목]
+  for (const t of TOPICS) {
+    const n = t.num.split("-")[0];
+    if (!groups.has(n)) groups.set(n, []);
+    groups.get(n).push(t);
+  }
+  const line = (n, list) => {
+    const names = list.map((t) => (have.has(t.name) ? esc(t.name) : `${esc(t.name)} <span class="khpi-none">(사이트 주제 없음)</span>`)).join(" · ");
+    return `<li><span class="khpi-num">${esc(n)}</span>${names}</li>`;
+  };
+  const main = [...groups].filter(([n]) => Number(n) <= 48);
+  const skills = groups.get("49") || [];
+  const splitCount = main.filter(([, list]) => list.length > 1).length;
+  return (
+    `<details class="study-card khpi"><summary>국시원 임상표현 48개 + 기본진료술기 3개와 이 사이트 주제</summary>` +
+    `<p class="hint">번호 하나에 두 주제가 묶인 ${splitCount}개는 성격이 달라 따로 연습합니다. 그래서 사이트 주제는 ${have.size}개입니다. ` +
+    `"사이트 주제 없음"은 아직 면담·공부 자료가 없는 항목입니다.</p>` +
+    `<h4>임상표현 48개</h4><ol class="khpi-list">${main.map(([n, list]) => line(n, list)).join("")}</ol>` +
+    `<h4>기본진료술기 3개</h4><ol class="khpi-list">${skills.map((t) => line(t.num, [t])).join("")}</ol>` +
+    `</details>`
+  );
+}
+
 function gridHtml(topics, rows, { flat = false } = {}) {
   const stats = practiceByTopic(rows);
   const byName = new Map(topics.map((t) => [t.name, t]));
@@ -394,7 +424,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
             ? `<div class="st-setbar"><b>${esc(set.label)} ${shown.length}개 주제</b>` +
               `<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></div>` +
               gridHtml(shown, getRecords ? getRecords() : [], { flat: true })
-            : gridHtml(topics, getRecords ? getRecords() : []))
+            : gridHtml(topics, getRecords ? getRecords() : []) + khpiHtml(topics))
         : `<p class="hint">주제를 고르면 감별 진단과 진단마다 핵심 단서, 채점표가 나옵니다.</p>`;
       return;
     }

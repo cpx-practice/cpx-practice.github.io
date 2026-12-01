@@ -2022,3 +2022,12 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 .day-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .day-detail-head .sub-h { margin: 0; }
 .day-h { margin: 14px 0 6px; font-size: 0.9rem; }
+
+/* 공부 탭 — 국시원 임상표현과 사이트 주제 대응표 */
+.khpi { margin-top: 18px; }
+.khpi h4 { margin: 14px 0 6px; }
+.khpi-list { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 24px; }
+.khpi-list li { break-inside: avoid; padding: 3px 0; font-size: .9rem; }
+.khpi-num { display: inline-block; min-width: 2.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.khpi-none { color: var(--muted); font-size: .8rem; }
+@media (max-width: 560px) { .khpi-list { columns: 1; } }
