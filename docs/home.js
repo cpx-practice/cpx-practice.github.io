@@ -212,7 +212,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           `<button type="button" class="btn ghost" data-act="mock" data-mode="differential">감별부터 (주호소만 같음)</button>` +
           `<button type="button" class="btn-link" data-act="mock-study">10개 주제 공부하기</button>` +
           `</div>` +
-          `<ul class="hint home-mock-modes"><li><b>정답 질환으로</b> — 시험에 나올 진단 그대로의 케이스가 나옵니다.</li>` +
+          `<ul class="hint home-mock-modes"><li><b>정답 질환으로</b> — ICM에서 나왔던 진단 그대로의 케이스가 나옵니다.</li>` +
           `<li><b>감별부터</b> — 주호소만 같고 진단은 감별 질환 가운데 무작위로 나옵니다.</li></ul>` +
           `</div>`
         : "";
