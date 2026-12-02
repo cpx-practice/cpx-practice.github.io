@@ -141,7 +141,9 @@ Blaze로 올리라는 안내가 보여도 **올리지 마세요.** Spark에서�
 
 Firebase Hosting은 CLI가 있어야 하므로 쓰지 않습니다. GitHub Pages가 무료이고 Node도 필요 없습니다.
 
-현재 주소는 **https://cpx-practice.github.io** 입니다.
+> 지금 사이트 주소는 **https://cpxpert.web.app** (Firebase Hosting, 위 참고)입니다. 아래 github.io 주소는 그쪽으로 넘기기만 합니다.
+
+옛 주소는 **https://cpx-practice.github.io** 입니다.
 
 주소에서 계정명이 드러나지 않도록 무료 GitHub 조직 `cpx-practice` 를 만들고,
 그 안에 `cpx-practice.github.io` 저장소를 두었습니다. 저장소 이름이 `<조직명>.github.io` 면
