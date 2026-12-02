@@ -123,7 +123,7 @@
   border-radius: 0;
   background: transparent;
 }
-[data-skin="a"] .tg-card.is-new { border-style: solid; }
+[data-skin="a"] .tg-card.is-new { border-right-style: solid; border-bottom-style: solid; } /* border-style 은 네 변을 다 켜서 위·왼쪽에 굵은 테두리가 생겼다 */
 [data-skin="a"] .tg-card.is-new .tg-name { color: var(--muted); }
 [data-skin="a"] .tg-new { color: var(--muted); font-weight: 500; }
 [data-skin="a"] .tg-card:hover { background: var(--inset); }

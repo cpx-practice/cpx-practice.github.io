@@ -48,8 +48,11 @@ firebase login
 firebase deploy --only hosting
 ```
 
-옛 GitHub Pages 주소(github.io)는 새 주소로 넘기기만 합니다. 사이트를 고쳤을 때는 이 명령으로 배포해야 반영됩니다
-(`main` 에 push 하는 것만으로는 `cpxpert.web.app` 이 바뀌지 않습니다).
+옛 GitHub Pages 주소(github.io)는 새 주소로 넘기기만 합니다.
+
+**자동 배포 (2026-12-02~):** `main` 에 `docs/` 나 `firebase.json` 변경이 합쳐지면 GitHub Actions
+(`.github/workflows/deploy-hosting.yml`)가 위 명령을 대신 돌립니다. 비밀값 `FIREBASE_SERVICE_ACCOUNT` 의
+서비스 계정에 **Firebase Hosting 관리자** 역할이 있어야 합니다. 급할 때는 위 명령을 손으로 돌려도 됩니다.
 
 > 설치 위치는 `~/.firebase-cli/` 이고 `~/bin/firebase` 래퍼로 부릅니다.
 > 전역 설치(`npm i -g`)는 npm prefix 가 Program Files 라 관리자 권한이 필요해서 피했습니다.
@@ -141,7 +144,9 @@ Blaze로 올리라는 안내가 보여도 **올리지 마세요.** Spark에서�
 
 Firebase Hosting은 CLI가 있어야 하므로 쓰지 않습니다. GitHub Pages가 무료이고 Node도 필요 없습니다.
 
-현재 주소는 **https://cpx-practice.github.io** 입니다.
+> 지금 사이트 주소는 **https://cpxpert.web.app** (Firebase Hosting, 위 참고)입니다. 아래 github.io 주소는 그쪽으로 넘기기만 합니다.
+
+옛 주소는 **https://cpx-practice.github.io** 입니다.
 
 주소에서 계정명이 드러나지 않도록 무료 GitHub 조직 `cpx-practice` 를 만들고,
 그 안에 `cpx-practice.github.io` 저장소를 두었습니다. 저장소 이름이 `<조직명>.github.io` 면
