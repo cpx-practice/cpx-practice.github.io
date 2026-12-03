@@ -26,5 +26,5 @@ test("48개 + 3개 줄, 묶인 번호 7개, 사이트 주제 수, 자료 없는 
   assert.match(h, new RegExp(`사이트 주제는 ${topics.length}개`));
 
   const none = [...h.matchAll(/<span class="khpi-num">([^<]+)<\/span>([^<]+) <span class="khpi-none">/g)].map((m) => m[2]);
-  assert.deepEqual(none, ["나쁜 소식 전하기", "응급처치 (심정지)", "상처 관리", "채혈 및 혈관 확보"]);
+  assert.deepEqual(none, ["응급처치 (심정지)", "상처 관리", "채혈 및 혈관 확보"]);
 });

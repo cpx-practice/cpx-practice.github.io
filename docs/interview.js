@@ -138,8 +138,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   const startErr = $("ivStartErr");
   const startAlt = $("ivStartAlt"); // 무료 한도가 소진됐을 때 "내 키로 계속하기" 버튼을 담는 자리
 
-  // 술기 카드(49-*)와 "나쁜 소식 전하기"(12, 별도 스키마)는 아직 웹 면담이 다루지 않는다.
-  for (const t of TOPICS.filter((t) => !t.num.startsWith("49") && t.num !== "12")) {
+  // 술기 카드(49-*)는 아직 웹 면담이 다루지 않는다. "나쁜 소식 전하기"(12)는 2026-12-03 부터 연다(워커가 같은 날 지원).
+  for (const t of TOPICS.filter((t) => !t.num.startsWith("49"))) {
     const opt = document.createElement("option");
     opt.value = t.name;
     opt.textContent = t.name;
