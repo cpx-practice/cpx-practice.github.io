@@ -333,10 +333,15 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // ---------------- 계정에 키 저장 (선택) ----------------
   // 기본은 이 브라우저에만 둔다. 사용자가 체크박스를 켠 경우에만 워커(/interview/ai/keys, KV)에 올린다 — 본인 토큰으로만 본인 것을 읽고 쓴다. Firebase 규칙은 필요 없다.
 
+  // 2026-12-03: 서버 쪽 키 암호화 비밀값이 아직 없어 계정 저장을 꺼 두었다(워커도 put 을 403 save_disabled 로 거절한다).
+  // 체크박스를 숨기고 새로 올리지 않는다. 예전에 올려 둔 키는 로그인 때 그대로 받아 오고, "저장된 키 모두 삭제"로 지울 수 있다.
+  // 다시 켜려면 워커에 KEY_ENCRYPTION_SECRET 을 넣은 뒤 이 값을 true 로 바꾼다.
+  const CLOUD_SAVE_ENABLED = false;
+
   let autoKeyPanel = false; // 키가 없어서 처음부터 설정 화면이 떠 있는 경우 — 계정에서 키를 받아오면 시작 화면으로 넘어간다
 
   function renderCloudControls(noKey) {
-    $("ivCloudBox").classList.toggle("hidden", noKey);
+    $("ivCloudBox").classList.toggle("hidden", noKey || !CLOUD_SAVE_ENABLED);
     $("ivCloudSave").checked = config.cloud === true;
     $("btnDeleteCloudKeys").classList.toggle("hidden", !(config.cloud || Object.keys(config.keys).length));
   }
@@ -387,6 +392,13 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const hadCloud = config.cloud === true;
     const msg = $("ivKeySavedMsg");
     msg.textContent = "";
+    if (!CLOUD_SAVE_ENABLED) {
+      // 계정 저장이 꺼져 있으면 이 기기에만 저장한다. 계정에 남은 예전 사본은 건드리지 않는다(지우기는 삭제 버튼으로).
+      saveConfig();
+      keyInput.value = "";
+      showStartPanel();
+      return;
+    }
     try {
       if (wantCloud) {
         config.cloud = true;

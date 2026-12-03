@@ -284,8 +284,8 @@
         <div class="panel" id="ivKeyPanel">
           <h2>AI 설정</h2>
           <p class="hint">
-            환자 역할을 맡을 AI 와 내 API 키를 고릅니다. 키는 기본적으로 이 기기의 브라우저에만 저장됩니다
-            (아래에서 "내 계정에 키 저장"을 켜면 서버에도 저장됩니다). 브라우저가 고른 AI 에 직접 요청하며,
+            환자 역할을 맡을 AI 와 내 API 키를 고릅니다. 키는 이 기기의 브라우저에만 저장됩니다.
+            브라우저가 고른 AI 에 직접 요청하며,
             요금은 각 키 소유자 부담입니다.
           </p>
           <label class="ivfield">
@@ -301,7 +301,7 @@
               <datalist id="ivModelList"></datalist>
               <span class="hint" id="ivModelHint"></span>
             </label>
-            <div id="ivCloudBox">
+            <div id="ivCloudBox" class="hidden">
               <label class="check">
                 <input type="checkbox" id="ivCloudSave" />
                 <span>내 계정에 키 저장 — 다른 기기에서도 다시 붙여넣지 않고 씁니다</span>
