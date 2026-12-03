@@ -142,15 +142,31 @@ function scenarioClues(s) {
     const t = f(s.hpi?.[k]);
     if (nonEmpty(t)) hpi.push({ label, text: t });
   }
+  // 나쁜 소식 전하기(12) — 증상 대신 상황·환자가 아는 것·전할 소식과 꼭 전할 것·하면 안 되는 말이 단서다.
+  if (s.news) {
+    const listOf = (v) => (Array.isArray(v) ? v.map(f).filter(nonEmpty).join(" / ") : f(v));
+    const add = (label, text) => nonEmpty(text) && hpi.push({ label, text });
+    add("상황", f(s.context?.["경과"]));
+    add("면담 대상", f(s._role));
+    add("동행", f(s.context?.["동행"] || s.companion));
+    add("이미 아는 것", listOf(s.awareness?.knows));
+    add("전할 소식", f(s.news.content));
+    add("꼭 전할 것", listOf(s.news.mustConvey));
+    add("하면 안 되는 말", listOf(s.news.mustNotSay));
+    add("예상 반응", listOf(s.reactionStages).replace(/ \/ /g, " → "));
+    add("환자가 묻는 질문", listOf(s.questionsPatientAsks));
+  }
   const pos = (s.assoc?.positive || []).map(f).filter(nonEmpty);
   const neg = (s.assoc?.negative || []).map(f).filter(nonEmpty).slice(0, 6);
   const history = [];
   const pmh = f(s.pmh), meds = f(s.meds), fh = f(s.fh);
-  if (nonEmpty(pmh)) history.push({ label: "과거력", text: pmh });
-  if (nonEmpty(meds)) history.push({ label: "약", text: meds });
-  if (nonEmpty(fh)) history.push({ label: "가족력", text: fh });
+  if (s.news) {
+    /* 나쁜 소식 전하기는 병력 문진이 아니라 과거력·약을 단서로 보여 주지 않는다 */
+  } else if (nonEmpty(pmh)) history.push({ label: "과거력", text: pmh });
+  if (!s.news && nonEmpty(meds)) history.push({ label: "약", text: meds });
+  if (!s.news && nonEmpty(fh)) history.push({ label: "가족력", text: fh });
   const risk = (s.constraints?.requiredRisk || []).filter(Boolean);
-  if (risk.length) history.push({ label: "위험인자", text: risk.join(", ") });
+  if (!s.news && risk.length) history.push({ label: "위험인자", text: risk.join(", ") });
   const pe = [];
   for (const [k, v] of Object.entries(s.pe?.findings || {})) {
     if (SKIP_FINDING.test(k)) continue;
@@ -233,7 +249,7 @@ if (exams.length) write(join(OUT, "exams.json"), unifyTerms(JSON.stringify({ exa
 const list = [];
 const topics = Object.entries(index.topics).sort((a, b) => a[1].file.localeCompare(b[1].file, "en", { numeric: true }));
 for (const [name, t] of topics) {
-  if (t._procedureCase || t._noPhysicalExam) continue; // 웹 면담이 다루지 않는 술기·나쁜 소식 전하기
+  if (t._procedureCase) continue; // 웹 면담이 다루지 않는 술기 (나쁜 소식 전하기는 2026-12-03 부터 포함)
   const data = read(join(CASES, t.file));
   const key = t.file.replace(/\.json$/, "");
   const mdPath = join(REFS, "checklists", key + ".md");
