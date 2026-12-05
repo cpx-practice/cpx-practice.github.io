@@ -2041,3 +2041,31 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 .khpi .khpi-sub li:last-child { padding-bottom: 0; }
 .khpi-sub .khpi-num { min-width: 2.6em; }
 @media (max-width: 560px) { .khpi-list { columns: 1; } }
+
+/* ===== 자매 사이트 MedMantle 링크 (위쪽 오른편, 테마 버튼 왼쪽) ===== */
+.sister-link {
+  margin-left: 14px; padding: 4px 9px; flex: 0 0 auto; white-space: nowrap;
+  font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none;
+  border: 1px solid var(--border); border-radius: 4px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.sister-link b { font-weight: inherit; }
+.sister-mark { width: 16px; height: 16px; flex: none; }
+.sister-link:hover { color: var(--accent-hover); border-color: var(--accent); }
+#navAuthed.hidden + .sister-link { margin-left: auto; }
+@media (max-width: 420px) {
+  .sister-link { margin-left: 8px; padding: 4px 6px; font-size: 0.78rem; }
+  .sister-link span { display: none; }
+  .topbar nav a { white-space: nowrap; }
+}
+/* 아주 좁은 폰: 로그인 후 줄이 넘치지 않게 사이 간격만 줄인다 */
+@media (max-width: 370px) {
+  .topbar { padding-left: 12px; padding-right: 12px; }
+  .topbar nav { gap: 6px; }
+  .sister-link { margin-left: 6px; padding: 4px 5px; }
+  .theme-toggle { margin-left: 6px; }
+}
+/* 좁은 폰(380px 이하)에서 로그인 후에는 글자를 빼고 마크만 둔다 */
+@media (max-width: 380px) {
+  #navAuthed:not(.hidden) + .sister-link b { display: none; }
+}
