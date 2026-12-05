@@ -24,6 +24,9 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
   signOut,
   onAuthStateChanged,
   updateProfile,
@@ -318,6 +321,25 @@ loginForm.addEventListener("submit", async (e) => {
       err?.code === "auth/too-many-requests"
         ? "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."
         : "로그인 실패: 이메일 또는 비밀번호를 확인하세요.";
+  }
+});
+
+// 구글로 로그인 — 메드맨틀(cpxpert.web.app/medmantle/)에서 구글로 가입한 사람, 또는 같은 이메일의 CPX 계정이
+// 메드맨틀에서 구글로 로그인해 구글 계정으로 바뀐 사람이 여기서도 들어올 수 있게 한다. 승인제는 이메일 가입과 똑같이 적용된다.
+$("btnGoogle").addEventListener("click", async () => {
+  loginErr.textContent = "";
+  const provider = new GoogleAuthProvider();
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+      return signInWithRedirect(auth, provider);
+    }
+    if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") return;
+    loginErr.textContent =
+      err?.code === "auth/account-exists-with-different-credential"
+        ? "이 이메일은 이메일·비밀번호로 가입되어 있습니다. 위에서 이메일로 로그인하세요."
+        : "구글 로그인 실패: " + (err?.code || "알 수 없는 오류");
   }
 });
 

@@ -198,5 +198,109 @@ service cloud.firestore {
       allow delete: if isOwner()
                     || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
+
+    // =====================================================================
+    // 메드맨틀(의학용어 게임, cpxpert.web.app/medmantle/) — 2026-12 이 프로젝트로 옮겨 왔다.
+    // CPX 문서와 이름이 겹치지 않게 모두 mm_ 로 시작한다. CPX 승인 여부와 상관없이 로그인만 하면 쓸 수 있다
+    // (CPX 회원이 아니어도 구글 계정으로 메드맨틀만 할 수 있게).
+    // =====================================================================
+    // 메드맨틀 관리자: 기록판 주인, 또는 콘솔에서 mm_admins/<id> 문서를 만든 계정
+    function mmAdmin() {
+      return isOwner() || (isSignedIn() && exists(/databases/$(database)/documents/mm_admins/$(request.auth.uid)));
+    }
+    function mmValidResult() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nick', 'days'])
+        && d.nick is string && d.nick.size() <= 12
+        && d.days is map;
+    }
+
+    // 랭킹: 누구나 보고, 자기 문서만 쓴다. 지난 날짜 기록은 고치거나 지울 수 없다
+    match /mm_results/{uid} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.auth.uid == uid && mmValidResult();
+      allow update: if isSignedIn() && request.auth.uid == uid && mmValidResult()
+        // 새 값.diff(옛 값): 날짜를 추가하는 것만 허용하고, 이미 있는 날짜를 지우거나 바꾸지 못한다
+        && request.resource.data.days.diff(resource.data.days).removedKeys().size() == 0
+        && request.resource.data.days.diff(resource.data.days).changedKeys().size() == 0;
+    }
+
+    // 오늘의 문제 진행 상황: 본인만 읽고 쓴다 (다른 기기에서 이어 풀기용)
+    match /mm_progress/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['day', 'games'])
+        && request.resource.data.day is number
+        && request.resource.data.games is map;
+    }
+
+    // 오류 제보: 보낸 사람은 자기 문서에만 쓰고, 읽거나 지우는 것은 관리자만 한다
+    function mmValidReports() {
+      return request.resource.data.keys().hasOnly(['items'])
+        && request.resource.data.items is map
+        && request.resource.data.items.size() <= 100;
+    }
+    match /mm_reports/{uid} {
+      allow read: if mmAdmin();
+      allow create: if isSignedIn() && request.auth.uid == uid && mmValidReports();
+      allow update: if (isSignedIn() && request.auth.uid == uid && mmValidReports()) || mmAdmin();
+      allow delete: if mmAdmin();
+    }
+
+    // 승인·반려된 용어: 누구나 보고, 관리자만 쓴다
+    match /mm_terms/{id} {
+      allow read: if true;
+      allow write: if mmAdmin();
+    }
+
+    // AI가 확인해 추가한 용어: 누구나 보고, 로그인한 사람이 자기 이름으로 새로 만든다. 고칠 수 없고 관리자만 지운다
+    function mmCats() { return ['질환', '증상', '검사', '시술', '약물', '해부', '개념']; }
+    function mmStr(x, n) { return x is string && x.size() > 0 && x.size() <= n; }
+    match /mm_aiterms/{id} {
+      allow read: if true;
+      allow create: if isSignedIn() && id.size() <= 60
+        && request.resource.data.keys().hasOnly(['name', 'cat', 'sys', 'tags', 'rel', 'alias', 'at', 'uid', 'q', 'ai'])
+        && (!('rel' in request.resource.data) || (request.resource.data.rel is list && request.resource.data.rel.size() <= 16))
+        && request.resource.data.uid == request.auth.uid
+        && mmStr(request.resource.data.name, 30)
+        && mmStr(request.resource.data.q, 30)
+        && request.resource.data.cat in mmCats()
+        && request.resource.data.sys is list && request.resource.data.sys.size() <= 4
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+        && request.resource.data.alias is list && request.resource.data.alias.size() <= 4
+        && request.resource.data.at is number;
+      allow delete: if mmAdmin();
+    }
+    // AI가 기존 용어의 다른 이름이라고 판단한 입력
+    match /mm_aialias/{id} {
+      allow read: if true;
+      allow create: if isSignedIn() && id.size() <= 60
+        && request.resource.data.keys().hasOnly(['q', 'to', 'uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && mmStr(request.resource.data.q, 30) && mmStr(request.resource.data.to, 30)
+        && request.resource.data.at is number;
+      allow delete: if mmAdmin();
+    }
+    // AI가 의학 용어가 아니라고 판단한 입력 (같은 단어를 다시 묻지 않으려고 저장)
+    match /mm_aireject/{id} {
+      allow read: if true;
+      allow create: if isSignedIn() && id.size() <= 60
+        && request.resource.data.keys().hasOnly(['q', 'suggest', 'uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && mmStr(request.resource.data.q, 30)
+        && request.resource.data.suggest is string && request.resource.data.suggest.size() <= 30
+        && request.resource.data.at is number;
+      allow delete: if mmAdmin();
+    }
+
+    // 관리자 목록: 콘솔에서만 추가한다. 본인 문서만 읽을 수 있다
+    match /mm_admins/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 관리자 확인용: 이 경로를 읽을 수 있으면 관리자다 (문서는 없어도 된다)
+    match /mm_adminCheck/{id} {
+      allow read: if mmAdmin();
+    }
   }
 }
