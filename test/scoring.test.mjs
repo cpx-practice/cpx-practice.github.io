@@ -122,6 +122,24 @@ test("과거력·가족력·사회력을 하나도 묻지 않으면 X, 하나라
   assert.equal(auditAll(["안녕하세요", "가족 중에 비슷한 분이 있나요?", "진찰", "(복부를 촉진한다)"]).pmh, "O");
 });
 
+test("띄어 쓴 과거력·진찰 동작 말도 알아본다 (정규식 \\s 가 s 로 적혀 '드시는 약'·'들어 볼게요'를 놓쳤다)", () => {
+  const pmhOf = (q) => auditAll(["안녕하세요", q, "진찰", "(복부를 촉진한다)"]).pmh;
+  assert.equal(pmhOf("평소에 드시는 약 있으세요?"), "O");
+  assert.equal(pmhOf("하시는 일이 어떻게 되세요?"), "O");
+  assert.equal(pmhOf("따로 챙겨 먹는 약 있으세요?"), "O");
+  assert.equal(pmhOf("약은 따로 없으시고요?"), "O");
+  // "약 이틀"처럼 '대략'의 약은 약물력 질문이 아니다.
+  assert.equal(pmhOf("약 이틀 전부터요?"), "X");
+
+  const peOf = (act) => auditAll(["안녕하세요", "진찰", act]);
+  for (const act of ["숨소리 들어 볼게요.", "손가락 펴 보세요.", "열을 재 보겠습니다."]) {
+    const m = peOf(act);
+    assert.equal(m.pe1, "O", act);
+    assert.equal(m.pe2, "O", act);
+  }
+  assert.equal(peOf("잠시만요.").pe1, "X");
+});
+
 test("서술문의 총점 줄은 계산된 점수와 등급으로 맞춘다 (표는 90점 우수인데 문장은 85점 양호였던 경우)", () => {
   const scored = { total: 90, grade: "우수" };
   const body = "잘한 점\n...\n\n총점: 85점 (양호)\n\n개선점\n...";
