@@ -1,0 +1,37 @@
+/* CPXpert · 메드맨틀 공통 디자인 값 (2026-12-07).
+   색·모서리·글꼴의 원본은 여기 하나다. CPXpert 는 design.css 가, 메드맨틀(/medmantle/)은 자기 화면에서 이 값을 가져다 쓴다.
+   두 사이트 모양을 같이 바꾸려면 이 파일만 고치면 된다. 밝게/어둡게는 html[data-theme] 과 기기 설정을 따른다. */
+:root {
+  --cpx-bg: #ffffff;
+  --cpx-inset: #f4f5f7;
+  --cpx-border: #dcdfe4;
+  --cpx-text: #111418;
+  --cpx-muted: #5b6470;
+  --cpx-accent: #0b7c86;
+  --cpx-accent-hover: #086570;
+  --cpx-on-accent: #ffffff;
+  --cpx-radius: 4px;
+  --cpx-font: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cpx-bg: #111317;
+    --cpx-inset: #1a1d23;
+    --cpx-border: #2b3038;
+    --cpx-text: #e8eaee;
+    --cpx-muted: #9aa3ae;
+    --cpx-accent: #4cc3cc;
+    --cpx-accent-hover: #74d4db;
+    --cpx-on-accent: #062227;
+  }
+}
+:root[data-theme="dark"] {
+  --cpx-bg: #111317;
+  --cpx-inset: #1a1d23;
+  --cpx-border: #2b3038;
+  --cpx-text: #e8eaee;
+  --cpx-muted: #9aa3ae;
+  --cpx-accent: #4cc3cc;
+  --cpx-accent-hover: #74d4db;
+  --cpx-on-accent: #062227;
+}
