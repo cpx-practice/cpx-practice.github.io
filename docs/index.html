@@ -56,6 +56,7 @@
   <header class="topbar">
     <div class="brand-group">
       <button type="button" class="brand" id="btnHome">
+        <span class="brand-back" aria-hidden="true">‹</span>
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <rect width="24" height="24" rx="6" fill="currentColor" />
           <path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="var(--panel)" />
@@ -63,6 +64,8 @@
         CPXpert
       </button>
     </div>
+    <!-- 게임 화면(body.game-mode)에서만 보이는 게임 탭 줄. 버튼은 game.js 의 GAMES 로 만든다 -->
+    <nav id="gameNav" class="game-nav" aria-label="게임 고르기"></nav>
     <nav id="navAuthed" class="hidden">
       <span class="who" id="whoName"></span>
       <!-- 설정·관리자는 자주 쓰지 않아 위쪽 오른편으로 뺐다. 탭 전환 로직(.subtab[data-view])은 그대로 쓴다. -->
@@ -161,15 +164,9 @@
 
       <!-- ===== 게임 (메드맨틀) ===== -->
       <div id="viewGame" class="hidden">
-        <!-- 게임 고르기. 지금은 MedMantle 하나 — 게임을 더하면 버튼을 늘린다 -->
-        <div class="game-bar">
-          <div class="rec-switch game-switch" role="group" aria-label="게임 고르기">
-            <button type="button" class="seg-btn" data-game="medmantle" aria-pressed="true">MedMantle</button>
-          </div>
-          <a class="game-open" href="/medmantle/" target="_blank" rel="noopener">새 창으로 열기</a>
-        </div>
         <p class="game-loading muted" role="status">게임을 불러오는 중…</p>
         <div class="game-slot"></div>
+        <p class="game-foot"><a class="game-open" href="/medmantle/" target="_blank" rel="noopener">새 창으로 열기</a></p>
       </div>
 
       <!-- ===== 기록 ===== -->

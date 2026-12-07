@@ -1,17 +1,28 @@
-// 게임 탭 — 같은 사이트 /medmantle/ 의 메드맨틀(의학용어 게임)을 탭 안 iframe 으로 띄운다 (2026-12-07).
-// 메드맨틀은 따로 배포되는 단일 index.html(약 4MB)이라 코드를 합치지 않고 그대로 싣는다.
-// 같은 주소(origin)라 로그인·테마 저장값(cpx-theme)이 그대로 이어지고, 바깥에서 iframe 문서를 직접 만질 수 있다.
+// 게임 화면 — 위쪽 오른편 "게임" 버튼으로 들어간다 (2026-12-07).
+// 들어가면 CPXpert 위쪽 바가 게임 바로 바뀐다: 왼쪽 "‹ CPXpert"(돌아가기), 그 옆 게임 탭, 오른쪽 밝기 버튼.
+// CPXpert 아래 줄 탭(홈·면담·공부·기록)은 숨겨 화면 전체가 게임으로 넘어간 것처럼 보이게 한다 (app.js 의 body.game-mode).
+// 게임은 같은 사이트의 따로 배포되는 페이지(메드맨틀은 /medmantle/, 약 4MB)를 iframe 으로 싣는다.
 //
-// 탭 안에서는 메드맨틀 위쪽 바의 "CPXpert" 링크·밝기 버튼·로그아웃을 숨긴다 (바깥 CPXpert 위쪽 바에 이미 있다).
-// 메드맨틀 쪽 id(#xlink, #themebtn, #logout)가 바뀌면 숨김만 빠지고 게임은 그대로 돈다.
+// 게임을 더하려면 아래 GAMES 에 한 덩어리만 넣는다. 탭 버튼·iframe·새 창 링크는 여기서 알아서 만든다.
+//   id      : 마지막에 고른 게임 저장값(localStorage cpx-game)에 쓰는 이름
+//   name    : 탭에 보이는 이름
+//   src     : 같은 사이트 안 주소. 같은 origin 이어야 로그인·밝기가 이어지고 아래 embedCss 를 넣을 수 있다
+//   embedCss: (선택) 탭 안에서만 숨길 것 — 게임 쪽 위쪽 바의 CPXpert 링크·밝기 버튼처럼 바깥과 겹치는 것
+export const GAMES = [
+  {
+    id: "medmantle",
+    name: "MedMantle",
+    title: "MedMantle 의학용어 맞히기",
+    src: "/medmantle/",
+    // 메드맨틀 쪽 id(#xlink, #themebtn, #logout)가 바뀌면 숨김만 빠지고 게임은 그대로 돈다.
+    embedCss: `
+      #xlink, #themebtn, #logout { display: none !important; }
+      body { border-top: 0 !important; padding-bottom: 16px !important; }
+    `,
+  },
+];
 
-export const GAME_SRC = "/medmantle/";
-
-const EMBED_CSS = `
-  #xlink, #themebtn, #logout { display: none !important; }
-  body { border-top: 0 !important; padding-inline: 0 !important; padding-bottom: 16px !important; }
-  header { margin-inline: 0 !important; padding-inline: 0 !important; }
-`;
+const PICK_KEY = "cpx-game";
 
 // 바깥 테마(html[data-theme])를 iframe 문서에 그대로 옮긴다. 메드맨틀은 storage 이벤트를 듣지 않아 바깥에서 넣어 줘야 한다.
 export function copyTheme(fromRoot, toRoot) {
@@ -20,11 +31,33 @@ export function copyTheme(fromRoot, toRoot) {
   else delete toRoot.dataset.theme;
 }
 
-export function initGameTab(host) {
-  let frame = null;
-  let resizeObs = null;
+// 저장해 둔 게임이 목록에 없으면(지운 게임 등) 첫 게임을 연다.
+export function pickGame(saved, games = GAMES) {
+  return games.find((g) => g.id === saved) || games[0];
+}
 
-  function fit() {
+// host: 게임 화면(#viewGame), nav: 위쪽 바의 게임 탭 자리(#gameNav)
+export function initGameTab(host, nav) {
+  const frames = new Map(); // id → iframe (처음 고를 때만 만든다)
+  const slot = host.querySelector(".game-slot");
+  const loadingMsg = host.querySelector(".game-loading");
+  const openLink = host.querySelector(".game-open");
+  let current;
+  try { current = pickGame(localStorage.getItem(PICK_KEY)); } catch { current = GAMES[0]; }
+
+  const tabs = GAMES.map((g) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "gtab";
+    b.dataset.game = g.id;
+    b.textContent = g.name;
+    b.title = g.title || g.name;
+    b.addEventListener("click", () => show(g));
+    nav.appendChild(b);
+    return b;
+  });
+
+  function fit(frame) {
     const doc = frame?.contentDocument;
     if (!doc?.body) return;
     // body 높이(내용 기준)만큼 iframe 을 늘려 바깥 페이지 하나로 스크롤한다 — 폰에서 스크롤이 두 겹이 되지 않게.
@@ -32,42 +65,61 @@ export function initGameTab(host) {
     if (h > 0) frame.style.height = `${Math.max(h, 480)}px`;
   }
 
-  function onFrameLoad() {
+  function onFrameLoad(game, frame) {
     const doc = frame.contentDocument;
-    if (!doc) return; // 다른 주소로 넘어간 경우(로그인 팝업 리다이렉트 등) — 손대지 않는다
-    if (!doc.getElementById("cpx-embed-css")) {
+    if (!doc) return; // 다른 주소로 넘어간 경우 — 손대지 않는다
+    if (game.embedCss && !doc.getElementById("cpx-embed-css")) {
       const style = doc.createElement("style");
       style.id = "cpx-embed-css";
-      style.textContent = EMBED_CSS;
+      style.textContent = game.embedCss;
       doc.head.appendChild(style);
     }
     doc.documentElement.classList.add("cpx-embed");
     copyTheme(document.documentElement, doc.documentElement);
-    resizeObs?.disconnect();
-    resizeObs = new ResizeObserver(fit);
-    resizeObs.observe(doc.body);
-    fit();
-    host.querySelector(".game-loading")?.classList.add("hidden");
+    frame._obs?.disconnect();
+    frame._obs = new ResizeObserver(() => fit(frame));
+    frame._obs.observe(doc.body);
+    fit(frame);
     frame.classList.remove("loading");
+    if (game === current) loadingMsg.classList.add("hidden");
   }
 
-  // 바깥 밝기 버튼을 누르면 iframe 에도 바로 반영한다.
+  function show(game) {
+    current = game;
+    try { localStorage.setItem(PICK_KEY, game.id); } catch {}
+    tabs.forEach((b) => {
+      const on = b.dataset.game === game.id;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    let frame = frames.get(game.id);
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.className = "game-frame loading";
+      frame.title = game.title || game.name;
+      frame.setAttribute("allow", "clipboard-write");
+      frame.addEventListener("load", () => onFrameLoad(game, frame));
+      frame.src = game.src;
+      frames.set(game.id, frame);
+      slot.appendChild(frame);
+    }
+    for (const [id, f] of frames) f.hidden = id !== game.id;
+    loadingMsg.classList.toggle("hidden", !frame.classList.contains("loading"));
+    openLink.href = game.src;
+    openLink.textContent = `${game.name} 새 창으로 열기`;
+    fit(frame);
+  }
+
+  // 바깥 밝기 버튼을 누르면 띄워 둔 게임 모두에 바로 반영한다.
   new MutationObserver(() => {
-    const root = frame?.contentDocument?.documentElement;
-    if (root) copyTheme(document.documentElement, root);
+    for (const f of frames.values()) {
+      const root = f.contentDocument?.documentElement;
+      if (root) copyTheme(document.documentElement, root);
+    }
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   return {
-    // 탭을 처음 열 때만 불러온다 (4MB). 한 번 띄운 뒤에는 다른 탭에 다녀와도 푸는 중인 게임이 그대로 남는다.
-    refresh() {
-      if (frame) { fit(); return; }
-      frame = document.createElement("iframe");
-      frame.className = "game-frame loading";
-      frame.title = "MedMantle 의학용어 게임";
-      frame.setAttribute("allow", "clipboard-write");
-      frame.addEventListener("load", onFrameLoad);
-      frame.src = GAME_SRC;
-      host.querySelector(".game-slot").appendChild(frame);
-    },
+    // 게임 화면에 들어올 때마다 부른다. 한 번 띄운 게임은 다른 화면에 다녀와도 푸는 중인 상태가 그대로 남는다.
+    refresh() { show(current); },
   };
 }
