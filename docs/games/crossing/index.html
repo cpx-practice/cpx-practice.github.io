@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>길 건너 친구들</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#7cc6f2;touch-action:none;-webkit-user-select:none;user-select:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+  canvas{display:block}
+  #hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 18px;pointer-events:none;color:#fff;
+    text-shadow:0 3px 0 rgba(0,0,0,.35)}
+  #score{font-size:52px;font-weight:900;line-height:1}
+  #best{font-size:15px;font-weight:700;margin-top:6px;opacity:.95}
+  #coins{font-size:24px;font-weight:900;display:flex;align-items:center;gap:6px}
+  #coins i{display:inline-block;width:20px;height:20px;border-radius:50%;background:#ffd23f;border:3px solid #e0a100;box-sizing:border-box}
+  .panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;
+    text-shadow:0 4px 0 rgba(0,0,0,.35);pointer-events:none}
+  .panel.hide{display:none}
+  #start{justify-content:flex-start;padding-top:20vh}
+  .title{font-size:64px;font-weight:900;letter-spacing:2px;line-height:1.05}
+  .title b{color:#ffd23f}
+  .hint{margin-top:22px;font-size:19px;font-weight:800;animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.35}}
+  .keys{margin-top:10px;font-size:14px;font-weight:700;opacity:.9}
+  #over .card{background:rgba(20,30,50,.78);border-radius:22px;padding:26px 34px 24px;text-shadow:none;pointer-events:auto;min-width:220px}
+  #over .lbl{font-size:15px;font-weight:700;opacity:.8}
+  #over .big{font-size:64px;font-weight:900;line-height:1.05}
+  #over .sub{font-size:16px;font-weight:700;margin-top:4px}
+  #over .new{color:#ffd23f;font-size:18px;font-weight:900;margin-top:8px}
+  #again{margin-top:20px;font:inherit;font-size:20px;font-weight:900;color:#fff;background:#38b44a;border:0;border-bottom:5px solid #23802f;
+    border-radius:14px;padding:12px 34px;cursor:pointer}
+  #again:active{transform:translateY(3px);border-bottom-width:2px}
+  @media (max-width:560px){ #score{font-size:44px} .title{font-size:50px} }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div><div id="score">0</div><div id="best">최고 0</div></div>
+  <div id="coins"><i></i><span id="coinN">0</span></div>
+</div>
+<div id="start" class="panel">
+  <div class="title">길 건너<br><b>친구들</b></div>
+  <div class="hint">탭하거나 ↑ 키를 눌러 시작</div>
+  <div class="keys">탭: 앞으로 · 스와이프: 방향 이동 · 방향키/WASD</div>
+</div>
+<div id="over" class="panel hide">
+  <div class="card">
+    <div class="lbl">점수</div>
+    <div class="big" id="oScore">0</div>
+    <div class="sub" id="oBest">최고 0</div>
+    <div class="new" id="oNew" style="display:none">최고 기록 갱신!</div>
+    <button id="again">다시 하기</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+// ---------- 설정 ----------
+const HALF = 4;          // 이동 가능한 열: -4 ~ 4
+const W = 16;            // 차·통나무가 돌아다니는 폭(좌우 끝에서 반대편으로 순환)
+const HOP = 0.11;        // 한 칸 점프 시간(초)
+const R = Math.random, rnd = (a, b) => a + R() * (b - a), ri = (a, b) => Math.floor(rnd(a, b + 1));
+const BEST_KEY = 'crossing_best';
+const loadBest = () => { try { return +localStorage.getItem(BEST_KEY) || 0; } catch (e) { return 0; } };
+const saveBest = v => { try { localStorage.setItem(BEST_KEY, v); } catch (e) {} };
+
+// ---------- three.js 기본 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x7cc6f2);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+const CAM_OFF = new THREE.Vector3(3.2, 13, 8.5);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6d7f8f, 0.62));
+const sun = new THREE.DirectionalLight(0xffffff, 0.62);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+sun.shadow.bias = -0.002;
+scene.add(sun, sun.target);
+
+let camAhead = 3.4;
+function resize() {
+  const w = innerWidth, h = innerHeight, asp = w / h;
+  let halfH = 7.2, halfW = halfH * asp;
+  if (halfW < 5.4) { halfW = 5.4; halfH = halfW / asp; }
+  camAhead = halfH * 0.55;           // 세로 화면일수록 캐릭터를 아래쪽에 두고 앞을 더 보여줌
+  Object.assign(camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- 재료 ----------
+const box = new THREE.BoxGeometry(1, 1, 1);
+const mats = {};
+const mat = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+function cube(w, h, d, color, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(box, mat(color));
+  m.scale.set(w, h, d); m.position.set(x, y, z);
+  m.castShadow = shadow; m.receiveShadow = true;
+  return m;
+}
+const shade = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false });
+
+// ---------- 캐릭터(닭) ----------
+function makeChicken() {
+  const g = new THREE.Group(), body = new THREE.Group();
+  body.add(cube(0.62, 0.58, 0.62, 0xffffff, 0, 0.42, 0));
+  body.add(cube(0.5, 0.36, 0.42, 0xffffff, 0, 0.82, -0.06));
+  body.add(cube(0.16, 0.16, 0.2, 0xff4b3e, 0, 1.06, -0.04));      // 볏
+  body.add(cube(0.16, 0.1, 0.16, 0xff9f1c, 0, 0.78, -0.34));       // 부리
+  body.add(cube(0.14, 0.12, 0.08, 0xff4b3e, 0, 0.66, -0.32));      // 턱볏
+  body.add(cube(0.07, 0.08, 0.07, 0x222222, 0.2, 0.88, -0.2, false));
+  body.add(cube(0.07, 0.08, 0.07, 0x222222, -0.2, 0.88, -0.2, false));
+  body.add(cube(0.1, 0.3, 0.4, 0xeeeeee, 0.36, 0.44, 0.04));       // 날개
+  body.add(cube(0.1, 0.3, 0.4, 0xeeeeee, -0.36, 0.44, 0.04));
+  body.add(cube(0.36, 0.26, 0.14, 0xf2f2f2, 0, 0.62, 0.36));       // 꼬리
+  g.add(body);
+  g.add(cube(0.08, 0.14, 0.08, 0xff9f1c, 0.13, 0.07, 0));
+  g.add(cube(0.08, 0.14, 0.08, 0xff9f1c, -0.13, 0.07, 0));
+  g.userData.body = body;
+  return g;
+}
+function makeEagle() {
+  const g = new THREE.Group();
+  g.add(cube(0.9, 0.6, 1.6, 0x6b4226, 0, 0, 0));
+  g.add(cube(3.4, 0.14, 0.9, 0x5a3720, 0, 0.1, 0.1));
+  g.add(cube(0.7, 0.6, 0.6, 0xffffff, 0, 0.25, -0.95));
+  g.add(cube(0.3, 0.24, 0.34, 0xffc21a, 0, 0.18, -1.35));
+  return g;
+}
+
+// ---------- 차선(줄) 생성 ----------
+const lanes = new Map();
+let genRow, genType, genLeft, pathCol, lastRoadRow;
+const CAR_COLORS = [0xf25f5c, 0x247ba0, 0xffe066, 0x70c1b3, 0xa06cd5, 0xff9f1c];
+
+function makeTree(x) {
+  const g = new THREE.Group(), h = [0.5, 0.8, 1.1][ri(0, 2)];
+  g.add(cube(0.3, 0.3, 0.3, 0x7a4b2a, 0, 0.15, 0));
+  g.add(cube(0.75, h, 0.75, R() < 0.5 ? 0x3fa34d : 0x4caf50, 0, 0.3 + h / 2, 0));
+  g.position.x = x; return g;
+}
+function makeCar(len, color) {
+  const g = new THREE.Group();
+  if (len > 1.5) {                                     // 트럭
+    g.add(cube(len - 0.8, 0.8, 0.78, 0xdddddd, -0.35, 0.6, 0));
+    g.add(cube(0.75, 0.62, 0.74, color, len / 2 - 0.42, 0.52, 0));
+    g.add(cube(0.12, 0.3, 0.6, 0x2b3a4a, len / 2 - 0.1, 0.62, 0, false));
+  } else {
+    g.add(cube(len, 0.42, 0.74, color, 0, 0.38, 0));
+    g.add(cube(len * 0.55, 0.32, 0.68, 0xf4f4f4, -0.06, 0.74, 0));
+    g.add(cube(len * 0.57, 0.2, 0.7, 0x2b3a4a, -0.06, 0.72, 0, false));
+  }
+  for (const sx of [-len / 2 + 0.25, len / 2 - 0.25]) for (const sz of [-0.36, 0.36]) g.add(cube(0.26, 0.26, 0.1, 0x222222, sx, 0.15, sz, false));
+  return g;
+}
+function makeTrain(len) {
+  const g = new THREE.Group();
+  for (let i = 0; i < len; i += 3.1) {
+    const head = i === 0;
+    g.add(cube(3, 1.1, 0.86, head ? 0xd64545 : 0x3d7cc9, -len / 2 + i + 1.5, 0.7, 0));
+    g.add(cube(2.6, 0.26, 0.88, 0xf4f4f4, -len / 2 + i + 1.5, 1.0, 0, false));
+  }
+  return g;
+}
+
+function addLane(row, type) {
+  const g = new THREE.Group(); g.position.z = -row;
+  const L = { row, type, g, trees: new Set(), movers: [], speed: 0, coins: new Map() };
+  const d = Math.min(1, Math.max(0, row) / 160);
+  if (type === 'grass') {
+    g.add(cube(2 * W + 4, 0.4, 1, row % 2 ? 0x9ddc5a : 0x94d352, 0, -0.2, 0, false));
+    if (row < 0) for (let x = -W; x <= W; x++) L.trees.add(x);
+    else {
+      for (let x = -W; x <= W; x++) if (Math.abs(x) > HALF && R() < 0.6) L.trees.add(x);
+      L.trees.add(-HALF - 1); L.trees.add(HALF + 1);
+      if (row > 1) { const n = ri(0, 3); for (let i = 0; i < n; i++) { const x = ri(-HALF, HALF); if (x !== pathCol) L.trees.add(x); } }
+      else if (row === 1) { L.trees.add(-3); L.trees.add(3); }
+    }
+    for (const x of L.trees) g.add(makeTree(x));
+  } else if (type === 'road') {
+    g.add(cube(2 * W + 4, 0.4, 1, 0x4b5160, 0, -0.22, 0, false));
+    if (lastRoadRow === row - 1) for (let x = -W; x <= W; x += 1) g.add(cube(0.45, 0.02, 0.06, 0xe8e8e8, x, -0.01, 0.5, false));
+    lastRoadRow = row;
+    L.speed = (R() < 0.5 ? -1 : 1) * (rnd(1.3, 2.6) + d * 3.2);
+    const truck = R() < 0.3, len = truck ? 2.2 : 1.1, color = CAR_COLORS[ri(0, CAR_COLORS.length - 1)];
+    const minGap = Math.max(2.4, 4.6 - d * 2), maxGap = minGap + 5 - d * 2;
+    let cur = -W;
+    while (true) {
+      cur += rnd(minGap, maxGap);
+      if (cur + len > W - minGap) break;
+      const m = makeCar(len, color); if (L.speed < 0) m.rotation.y = Math.PI;
+      L.movers.push({ x: cur + len / 2, len, mesh: m }); g.add(m); cur += len;
+    }
+  } else if (type === 'river') {
+    g.add(cube(2 * W + 4, 0.4, 1, 0x4fc3f7, 0, -0.42, 0, false));
+    L.speed = (row % 2 ? -1 : 1) * (rnd(0.8, 1.5) + d * 1.1);
+    const minLen = Math.max(1.6, 2.8 - d * 1.2), maxLen = minLen + 1.4;
+    let cur = -W;
+    while (true) {
+      const len = Math.round(rnd(minLen, maxLen));
+      cur += rnd(1.0, 2.0 + d * 0.8);
+      if (cur + len > W - 1.0) break;
+      const m = cube(len, 0.26, 0.8, 0x8d5a34, 0, -0.08, 0); m.receiveShadow = true;
+      const mg = new THREE.Group(); mg.add(m); mg.add(cube(len - 0.1, 0.04, 0.6, 0xa66d42, 0, 0.06, 0, false));
+      L.movers.push({ x: cur + len / 2, len, mesh: mg }); g.add(mg); cur += len;
+    }
+  } else if (type === 'rail') {
+    g.add(cube(2 * W + 4, 0.4, 1, 0x8a7d72, 0, -0.2, 0, false));
+    for (let x = -W; x <= W; x += 0.7) g.add(cube(0.2, 0.06, 0.9, 0x6b4b34, x, 0.02, 0, false));
+    for (const z of [-0.28, 0.28]) g.add(cube(2 * W + 4, 0.07, 0.07, 0xb8c0c8, 0, 0.08, z, false));
+    const pole = new THREE.Group(); pole.position.set(-HALF - 1, 0, -0.46);
+    pole.add(cube(0.12, 1.3, 0.12, 0x555555, 0, 0.65, 0));
+    const lamp = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x552222 }));
+    lamp.scale.set(0.3, 0.3, 0.16); lamp.position.set(0, 1.35, 0.02); pole.add(lamp); g.add(pole);
+    const len = 18.6, tm = makeTrain(len); tm.visible = false; g.add(tm);
+    L.train = { mesh: tm, len, lamp, wait: rnd(2, 6), state: 'idle', x: 0, dir: R() < 0.5 ? 1 : -1 };
+    L.speed = 0;
+  }
+  // 이동 범위 밖 어둡게
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(box, shade); p.scale.set(W, 0.02, 1); p.position.set(s * (HALF + 0.5 + W / 2), 0.03, 0); g.add(p);
+  }
+  // 동전
+  if (row > 3 && (type === 'grass' || type === 'road') && R() < 0.12) {
+    const x = ri(-HALF, HALF);
+    if (!L.trees.has(x)) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 14), mat(0xffd23f));
+      c.rotation.x = Math.PI / 2; c.position.set(x, 0.45, 0); c.castShadow = true; g.add(c); L.coins.set(x, c);
+    }
+  }
+  L.movers.forEach(m => m.mesh.position.x = m.x);
+  scene.add(g); lanes.set(row, L);
+  return L;
+}
+
+function nextType(row) {
+  if (row <= 2) return 'grass';
+  if (genLeft > 0) { genLeft--; return genType; }
+  const d = Math.min(1, row / 120);
+  let t; const x = R();
+  if (genType !== 'grass' && x < 0.35) t = 'grass';
+  else if (x < 0.62 + 0) t = 'road';
+  else if (x < 0.86 || row < 12) t = row < 6 ? 'road' : 'river';
+  else t = 'rail';
+  if (t === genType && t !== 'grass') t = 'grass';
+  genType = t;
+  if (t === 'road') genLeft = ri(0, 1 + Math.floor(d * 3));
+  else if (t === 'river') genLeft = ri(0, row < 25 ? 1 : 2);
+  else if (t === 'grass') genLeft = ri(0, 1);
+  else genLeft = R() < 0.3 ? 1 : 0;
+  if (t !== 'grass' && R() < 0.5) pathCol = ri(-HALF + 1, HALF - 1);
+  return t;
+}
+function ensureLanes(upto) {
+  while (genRow <= upto) { addLane(genRow, genRow < 0 ? 'grass' : nextType(genRow)); genRow++; }
+}
+function dropLanes(below) {
+  for (const [row, L] of lanes) if (row < below) { scene.remove(L.g); lanes.delete(row); }
+}
+
+// ---------- 게임 상태 ----------
+const P = { mesh: makeChicken(), row: 0, x: 0, hop: null, log: null, dead: null, deadT: 0, face: 0 };
+scene.add(P.mesh);
+const eagle = makeEagle(); eagle.visible = false; scene.add(eagle);
+const splash = [];
+let state = 'ready', score = 0, coins = 0, best = loadBest(), camRow = 0, camX = 0, started = false, queued = null, sent = false, t0 = 0;
+const $ = id => document.getElementById(id);
+
+let gameId = 0;
+function reset() {
+  gameId++;
+  for (const L of lanes.values()) scene.remove(L.g);
+  lanes.clear();
+  genRow = -14; genType = 'grass'; genLeft = 0; pathCol = 0; lastRoadRow = -99;
+  ensureLanes(30);
+  Object.assign(P, { row: 0, x: 0, hop: null, log: null, dead: null, deadT: 0, face: 0 });
+  P.mesh.position.set(0, 0, 0); P.mesh.rotation.set(0, 0, 0); P.mesh.scale.set(1, 1, 1); P.mesh.visible = true;
+  eagle.visible = false;
+  splash.forEach(s => scene.remove(s)); splash.length = 0;
+  score = 0; coins = 0; camRow = 0; camX = 0; started = false; queued = null; sent = false;
+  hud();
+  $('over').classList.add('hide'); $('start').classList.remove('hide');
+  state = 'ready';
+}
+function hud() {
+  $('score').textContent = score; $('best').textContent = '최고 ' + Math.max(best, score); $('coinN').textContent = coins;
+}
+const laneAt = r => lanes.get(r);
+
+function move(dir) {
+  if (state === 'over') return;
+  if (state === 'ready') { state = 'play'; $('start').classList.add('hide'); t0 = performance.now(); }
+  if (P.dead) return;
+  if (P.hop) { queued = dir; return; }
+  started = true;
+  const cur = laneAt(P.row);
+  let row = P.row, x = P.x;
+  const onRiver = cur && cur.type === 'river';
+  if (dir === 'up') row++; else if (dir === 'down') row--;
+  else x += dir === 'left' ? -1 : 1;
+  P.face = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[dir];
+  const to = laneAt(row);
+  if (!to) return;
+  if (to.type !== 'river' && (dir === 'up' || dir === 'down' || !onRiver)) x = Math.round(x);
+  if (to.type !== 'river' && Math.abs(Math.round(x)) > HALF) return;
+  if (to.type === 'river' && Math.abs(x) > HALF + 0.5) return;
+  if (to.type === 'grass' && to.trees.has(Math.round(x))) return;
+  P.hop = { fx: P.x, fr: P.row, tx: x, tr: row, t: 0 };
+  P.log = null;
+}
+
+function land() {
+  const h = P.hop; P.hop = null;
+  P.row = h.tr; P.x = h.tx;
+  const L = laneAt(P.row);
+  if (P.row > score) { score = P.row; hud(); }
+  if (L.type === 'river') {
+    const log = L.movers.find(m => Math.abs(m.x - P.x) < m.len / 2 + 0.15);
+    if (!log) return die('water');
+    P.log = log;
+    // 통나무 칸에 맞춰 살짝 정렬
+    const off = P.x - (log.x - log.len / 2 + 0.5); P.x = log.x - log.len / 2 + 0.5 + Math.round(off);
+    P.x = Math.max(log.x - log.len / 2 + 0.5, Math.min(log.x + log.len / 2 - 0.5, P.x));
+  }
+  const cx = Math.round(P.x), c = L.coins.get(cx);
+  if (c && Math.abs(cx - P.x) < 0.3) { L.g.remove(c); L.coins.delete(cx); coins++; hud(); }
+  if (queued) { const q = queued; queued = null; move(q); }
+}
+
+function die(kind) {
+  if (P.dead) return;
+  P.dead = kind; P.deadT = 0; P.hop = null; queued = null;
+  if (kind === 'car') { P.mesh.scale.set(1.25, 0.18, 1.25); P.mesh.position.y = 0.02; }
+  if (kind === 'water') for (let i = 0; i < 10; i++) {
+    const s = cube(0.14, 0.14, 0.14, 0xffffff, P.x, 0, -P.row, false);
+    s.userData.v = new THREE.Vector3(rnd(-1.5, 1.5), rnd(3, 5), rnd(-1.5, 1.5)); scene.add(s); splash.push(s);
+  }
+  if (kind === 'eagle') { eagle.visible = true; eagle.position.set(P.x, 1.2, -P.row - 14); eagle.rotation.y = 0; }
+  sendScore();
+  const id = gameId;
+  setTimeout(() => { if (id === gameId) gameOver(); }, kind === 'eagle' ? 1300 : 900);
+}
+
+function sendScore() {
+  if (sent || score <= 0) return; sent = true;
+  const detail = { game: 'crossing', score, coins, over: true };
+  try { window.dispatchEvent(new CustomEvent('game:score', { detail })); } catch (e) {}
+  try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'game-score', ...detail }, '*'); } catch (e) {}
+}
+
+function gameOver() {
+  state = 'over';
+  const isNew = score > best;
+  if (isNew) { best = score; saveBest(best); }
+  $('oScore').textContent = score; $('oBest').textContent = '최고 ' + best + ' · 동전 ' + coins;
+  $('oNew').style.display = isNew ? '' : 'none';
+  $('over').classList.remove('hide');
+  hud();
+}
+
+// ---------- 매 프레임 ----------
+function updateLanes(dt) {
+  for (const L of lanes.values()) {
+    for (const m of L.movers) {
+      m.x += L.speed * dt;
+      if (m.x - m.len / 2 > W) m.x -= 2 * W; else if (m.x + m.len / 2 < -W) m.x += 2 * W;
+      m.mesh.position.x = m.x;
+    }
+    const T = L.train;
+    if (T) {
+      T.wait -= dt;
+      if (T.state === 'idle' && T.wait < 1.3) T.state = 'warn';
+      if (T.state === 'warn') {
+        T.lamp.material.color.setHex(Math.floor(T.wait * 6) % 2 ? 0xff2020 : 0x552222);
+        if (T.wait <= 0) { T.state = 'run'; T.x = -T.dir * (W + T.len / 2); T.mesh.visible = true; T.mesh.rotation.y = T.dir > 0 ? 0 : Math.PI; }
+      }
+      if (T.state === 'run') {
+        T.x += T.dir * 26 * dt; T.mesh.position.x = T.x;
+        T.lamp.material.color.setHex(Math.floor(performance.now() / 160) % 2 ? 0xff2020 : 0x552222);
+        if (Math.abs(T.x) > W + T.len / 2 + 1) { T.state = 'idle'; T.mesh.visible = false; T.wait = rnd(4, 9); T.lamp.material.color.setHex(0x552222); }
+      }
+    }
+    for (const c of L.coins.values()) c.rotation.z += dt * 3;
+  }
+}
+
+function hitCheck() {
+  const h = P.hop, row = h ? (h.t > 0.5 ? h.tr : h.fr) : P.row;
+  const L = laneAt(row); if (!L) return;
+  const px = P.mesh.position.x;
+  if (L.type === 'road') {
+    for (const m of L.movers) if (Math.abs(m.x - px) < m.len / 2 + 0.3) return die('car');
+  } else if (L.type === 'rail' && L.train.state === 'run') {
+    if (Math.abs(L.train.x - px) < L.train.len / 2 + 0.3) return die('car');
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt);
+  renderer.render(scene, camera);
+}
+function step(dt) {
+  updateLanes(dt);
+
+  if (!P.dead) {
+    if (P.hop) {
+      const h = P.hop; h.t = Math.min(1, h.t + dt / HOP);
+      const k = h.t;
+      P.mesh.position.set(h.fx + (h.tx - h.fx) * k, Math.sin(k * Math.PI) * 0.45, -(h.fr + (h.tr - h.fr) * k));
+      if (h.t >= 1) land();
+    } else {
+      if (P.log) { P.x += laneAt(P.row).speed * dt; }
+      P.mesh.position.set(P.x, P.log ? 0.05 : 0, -P.row);
+      if (P.log && Math.abs(P.x) > HALF + 1.2) die('water');
+    }
+    const body = P.mesh.userData.body;
+    body.scale.y = P.hop ? 1.08 : 1;
+    P.mesh.rotation.y += (P.face - P.mesh.rotation.y) * Math.min(1, dt * 25);
+    if (!P.dead) hitCheck();
+    // 화면이 앞으로 밀려 올라오는 것 — 너무 뒤처지면 독수리
+    if (state === 'play' && started) {
+      const d = Math.min(1, score / 150);
+      camRow += (0.36 + d * 0.5) * dt;
+      if (P.row < camRow - 3.5 && !P.hop) die('eagle');
+    }
+  } else {
+    P.deadT += dt;
+    if (P.dead === 'water') { P.mesh.position.y -= dt * 1.4; }
+    if (P.dead === 'eagle') {
+      const tz = -P.row, ez = eagle.position.z;
+      if (ez < tz - 0.05 && P.mesh.visible) { eagle.position.z = Math.min(tz, ez + dt * 22); if (eagle.position.z >= tz) P.mesh.visible = false; }
+      else eagle.position.z += dt * 22;
+      eagle.position.x = P.x;
+    }
+  }
+  for (const s of splash) { s.userData.v.y -= 12 * dt; s.position.addScaledVector(s.userData.v, dt); }
+
+  // 카메라
+  camRow = Math.max(camRow, P.row - 0.0);
+  const ccur = camera.position.clone();
+  camX += (Math.max(-2, Math.min(2, P.x * 0.5)) - camX) * Math.min(1, dt * 4);
+  const target = new THREE.Vector3(camX, 0, -(camRow + camAhead));
+  const want = target.clone().add(CAM_OFF);
+  camera.position.lerpVectors(ccur, want, Math.min(1, dt * 6));
+  if (ccur.lengthSq() === 0) camera.position.copy(want);
+  camera.lookAt(camera.position.clone().sub(CAM_OFF));
+  sun.position.set(camera.position.x - CAM_OFF.x - 4, 12, camera.position.z - CAM_OFF.z + 6);
+  sun.target.position.set(camera.position.x - CAM_OFF.x, 0, camera.position.z - CAM_OFF.z);
+
+  const top = Math.ceil(camRow) + 26;
+  if (genRow <= top) ensureLanes(top);
+  dropLanes(Math.floor(camRow) - 16);
+}
+
+// ---------- 입력 ----------
+const KEY = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+addEventListener('keydown', e => {
+  if (state === 'over' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); reset(); return; }
+  const d = KEY[e.code] || (e.code === 'Space' ? 'up' : null);
+  if (!d) return; e.preventDefault();
+  if (e.repeat) return;
+  move(d);
+});
+let ts = null;
+const cv = renderer.domElement;
+document.addEventListener('pointerdown', e => { if (e.target.id === 'again') return; ts = { x: e.clientX, y: e.clientY }; });
+document.addEventListener('pointerup', e => {
+  if (!ts || e.target.id === 'again') { ts = null; return; }
+  const dx = e.clientX - ts.x, dy = e.clientY - ts.y; ts = null;
+  if (state === 'over') return;
+  if (Math.hypot(dx, dy) < 24) return move('up');
+  if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left'); else move(dy < 0 ? 'up' : 'down');
+});
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+$('again').addEventListener('click', reset);
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+reset();
+requestAnimationFrame(frame);
+window.__cg = { P, lanes, move, get state() { return state; }, get score() { return score; }, get coins() { return coins; }, get camRow() { return camRow; }, die, reset, step };
+})();
+</script>
+</body>
+</html>

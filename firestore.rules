@@ -302,5 +302,32 @@ service cloud.firestore {
     match /mm_adminCheck/{id} {
       allow read: if mmAdmin();
     }
+
+    // =====================================================================
+    // 게임 화면 랭킹 (2026-12-07, 길 건너 친구들부터) — docs/gameRank.js
+    // 계정마다 최고점 1건. 점수는 브라우저가 계산하니 친구끼리 쓰는 정도의 방어만 한다:
+    // 정수·범위(게임별 상한), 동전 < 점수, 시각은 서버 시각, 점수가 오를 때만 고칠 수 있고, 고친 뒤 5초 안에는 다시 못 고친다.
+    // 메드맨틀처럼 CPX 승인 여부와 상관없이 로그인만 하면 쓸 수 있다. 지우기는 관리자(콘솔)만.
+    // 게임을 더하면 아래 상한 표와 docs/gameRank.js 의 MAX_SCORE 를 같이 늘린다.
+    // =====================================================================
+    function gameRankMax() { return { 'crossing': 2000 }; }
+    function gameRankOk(game) {
+      let d = request.resource.data;
+      return game in gameRankMax()
+        && d.keys().hasOnly(['nick', 'best', 'coins', 'at'])
+        && d.keys().hasAll(['nick', 'best', 'coins', 'at'])
+        && d.nick is string && d.nick.size() >= 1 && d.nick.size() <= 20
+        && d.best is int && d.best >= 1 && d.best <= gameRankMax()[game]
+        && d.coins is int && d.coins >= 0 && d.coins < d.best
+        && d.at == request.time;
+    }
+    match /gameRanks/{game}/scores/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid && gameRankOk(game);
+      allow update: if isSignedIn() && request.auth.uid == uid && gameRankOk(game)
+        && request.resource.data.best > resource.data.best
+        && request.time > resource.data.at + duration.value(5, 's');
+      allow delete: if isOwner();
+    }
   }
 }

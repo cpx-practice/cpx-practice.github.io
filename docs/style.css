@@ -2112,6 +2112,23 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .game-foot { margin: 8px 0 0; text-align: right; }
 .game-open { font-size: 0.82rem; color: var(--muted); text-decoration: none; }
 .game-open:hover { color: var(--accent); text-decoration: underline; }
+/* 게임 랭킹 (gameRank.js) — 게임 위에 떠 있는 버튼·순위 판·알림. 게임 그림 위라 바깥 테마와 상관없이 어두운 반투명 */
+.game-slot { position: relative; }
+.grank-btn { position: absolute; left: 10px; bottom: 10px; z-index: 2; font: inherit; font-size: 0.85rem; font-weight: 700; color: #fff; background: rgba(20, 30, 50, 0.72); border: 0; border-radius: 999px; padding: 7px 13px; cursor: pointer; }
+.grank-btn:hover { background: rgba(20, 30, 50, 0.88); }
+.grank-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: rgba(20, 30, 50, 0.92); color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+.grank-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.grank-close { font: inherit; font-size: 0.85rem; color: #fff; background: rgba(255, 255, 255, 0.14); border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.grank-list { list-style: none; margin: 0; padding: 0; }
+.grank-list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 0.92rem; }
+.grank-list li.me { color: #ffd23f; font-weight: 700; }
+.grank-no { width: 1.8em; text-align: right; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.grank-nick { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grank-score { font-weight: 700; font-variant-numeric: tabular-nums; }
+.grank-empty { justify-content: center; opacity: 0.8; }
+.grank-me, .grank-msg { margin: 10px 0 0; font-size: 0.88rem; opacity: 0.9; }
+.grank-toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; max-width: calc(100% - 150px); padding: 7px 12px; border-radius: 999px; background: rgba(20, 30, 50, 0.85); color: #ffd23f; font-size: 0.85rem; font-weight: 700; text-align: center; pointer-events: none; }
+@media (max-width: 420px) { .grank-toast { left: auto; right: 10px; transform: none; max-width: calc(100% - 120px); } }
 
 /* ---------- 채점 결과: 놓친 항목만 보기 · 내가 한 말 · 영역별 걸린 시간 (2026-12-07) ---------- */
 .iv-score-filter { display: flex; justify-content: flex-end; margin: 10px 0 0; }
