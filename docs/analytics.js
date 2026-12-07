@@ -1,7 +1,7 @@
 // 분석 탭 — 기록 배열 하나만 받아서 영역별 성취율과 케이스별 점수를 그린다.
 // Firestore 를 직접 만지지 않는다 (app.js 가 넘겨준 rows 로만 계산).
 
-import { TOPICS, matchTopic, normalizeTopic } from "./topics.js";
+import { TOPICS, matchTopic, normalizeTopic, hasNoPhysicalExam } from "./topics.js";
 
 const MAX = { history: 60, pe: 20, ppi: 20 };
 
@@ -37,7 +37,11 @@ export function computeStats(rows) {
     { key: "peScore", label: "신체진찰", max: MAX.pe },
     { key: "ppiScore", label: "환자-의사 관계", max: MAX.ppi },
   ].map((s) => {
-    const vals = scored.map((r) => r[s.key]).filter((v) => typeof v === "number");
+    // 진찰이 없는 주제(나쁜 소식 전하기)의 진찰 만점은 성취율에 넣지 않는다.
+    const vals = scored
+      .filter((r) => !(s.key === "peScore" && hasNoPhysicalExam(r.topic)))
+      .map((r) => r[s.key])
+      .filter((v) => typeof v === "number");
     const mean = avg(vals);
     return { ...s, mean, pct: mean === null ? null : (mean / s.max) * 100, n: vals.length };
   });
@@ -56,7 +60,7 @@ export function computeStats(rows) {
     byTopic.get(t.name).attempts.push({
       total: r.totalScore,
       history: r.historyScore,
-      pe: r.peScore,
+      pe: t.noPe ? null : r.peScore,
       ppi: r.ppiScore,
       at: r.createdAt?.seconds || 0,
       date: r.createdAt?.toDate ? r.createdAt.toDate() : null,
@@ -107,6 +111,7 @@ export function computeStats(rows) {
 
 let lastStats = null;
 let wired = false;
+let showUndone = false; // 케이스별 점수에서 미실시 줄을 펼쳤는지
 // 기록 상세 모달과 삭제는 app.js 가 갖고 있다. 분석 탭에서도 같은 것을 쓰려고 넘겨받는다.
 let openRecord = null;
 let removeRecord = null;
@@ -173,7 +178,10 @@ function renderSections(s) {
         return (
           '<div class="sbar"><span class="sbar-label">' +
           x.label +
-          '</span><span class="sbar-track"></span><span class="sbar-val muted">기록 없음</span></div>'
+          '</span><span class="sbar-track"></span><span class="sbar-val muted">' +
+          // 나쁜 소식 전하기처럼 진찰이 없는 주제만 했으면 "기록 없음"이 아니라 그렇다고 알려 준다.
+          (x.key === "peScore" && s.scoredCount > 0 ? "진찰 있는 주제 기록 없음" : "기록 없음") +
+          '</span></div>'
         );
       }
       const isWeak = showWeak && x.label === weakest.label;
@@ -304,9 +312,18 @@ function renderCases(s) {
   const body = el("caseBody");
   body.innerHTML = "";
 
+  // "전체"로 볼 때 안 해본 케이스가 수십 줄 깔려 해본 케이스 표가 묻힌다. 검색하지 않았고 해본 것이 하나라도 있으면
+  // 안 해본 것은 한 줄("미실시 N개 펼치기")로 접어 둔다. 범위를 "안 해본 것만"으로 고르면 그대로 다 보인다.
+  const undoneRows = rows.filter((c) => c.count === 0);
+  const collapsible =
+    el("caseScope").value === "all" && !el("caseQuery").value.trim() &&
+    undoneRows.length > 0 && undoneRows.length < rows.length;
+  const hideUndone = collapsible && !showUndone;
+
   for (const c of rows) {
     // 안 해본 케이스는 펼칠 것이 없다. 클릭도 키보드 초점도 주지 않는다.
     if (c.count === 0) {
+      if (hideUndone) continue;
       const tr = document.createElement("tr");
       tr.className = "case-row undone";
       tr.dataset.case = c.topic.name;
@@ -341,7 +358,7 @@ function renderCases(s) {
       `<td data-label="최고" class="num">${c.best}</td>` +
       `<td data-label="최근" class="num">${c.latest}</td>` +
       `<td data-label="병력" class="num sect">${n(c.sect.history)}</td>` +
-      `<td data-label="진찰" class="num sect">${n(c.sect.pe)}</td>` +
+      `<td data-label="진찰" class="num sect">${c.topic.noPe ? '<span class="na">해당없음</span>' : n(c.sect.pe)}</td>` +
       `<td data-label="관계" class="num sect">${n(c.sect.ppi)}</td>`;
 
     const detail = document.createElement("tr");
@@ -357,7 +374,7 @@ function renderCases(s) {
           return (
             `<li><span class="att-date">${d}</span>` +
             `<span class="att-total">${a.total}</span>` +
-            `<span class="att-sect">병력 ${n(a.history)} · 진찰 ${n(a.pe)} · 관계 ${n(a.ppi)}</span>` +
+            `<span class="att-sect">병력 ${n(a.history)} · 진찰 ${c.topic.noPe ? "해당없음" : n(a.pe)} · 관계 ${n(a.ppi)}</span>` +
             (hasDetail(a.rec)
               ? `<button type="button" class="btn ghost small js-open" data-i="${i}">면담 보기</button>`
               : `<span class="att-none">저장된 내용 없음</span>`) +
@@ -411,6 +428,20 @@ function renderCases(s) {
 
     body.appendChild(tr);
     body.appendChild(detail);
+  }
+
+  if (collapsible) {
+    const tr = document.createElement("tr");
+    tr.className = "case-more";
+    tr.innerHTML =
+      `<td colspan="8"><button type="button" class="btn-link js-more" aria-expanded="${showUndone}">` +
+      (showUndone ? `미실시 ${undoneRows.length}개 접기 ▴` : `미실시 ${undoneRows.length}개 펼치기 ▾`) +
+      `</button></td>`;
+    tr.querySelector(".js-more").addEventListener("click", () => {
+      showUndone = !showUndone;
+      renderCases(s);
+    });
+    body.appendChild(tr);
   }
 
   const un = el("coverUnmatched");

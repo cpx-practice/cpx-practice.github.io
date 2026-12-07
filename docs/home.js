@@ -2,7 +2,7 @@
 // 면담 바로 시작, 주제 진도, 최근 점수 추이, 다음에 할 일, 최근 기록을 한 화면에 모은다.
 // 자료는 모두 이미 불러온 내 기록(getRecords)과 공부 자료 목록(study/index.json)에서 계산한다.
 import { escapeHtml } from "./markdown.js";
-import { matchTopic } from "./topics.js";
+import { matchTopic, hasNoPhysicalExam } from "./topics.js";
 import { weakItems } from "./scoring.js";
 import { fmtDateTime, reopenText } from "./export.js";
 
@@ -134,7 +134,8 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     const todo = [];
     const lastN = scored.slice(0, 10);
     const part = (k, max) => {
-      const v = lastN.filter((r) => typeof r[k] === "number");
+      // 진찰이 없는 주제(나쁜 소식 전하기)의 진찰 만점은 실력이 아니라서 신체진찰 비율에서 뺀다.
+      const v = lastN.filter((r) => typeof r[k] === "number" && !(k === "peScore" && hasNoPhysicalExam(r.topic)));
       return v.length ? v.reduce((s, r) => s + r[k], 0) / (v.length * max) : null;
     };
     // [영역 이름(조사 포함), 점수 비율]

@@ -18,7 +18,7 @@ export const TOPICS = [
   { num: "9", name: "기분 변화" },
   { num: "10", name: "기억력 저하" },
   { num: "11", name: "기침" },
-  { num: "12", name: "나쁜 소식 전하기" },
+  { num: "12", name: "나쁜 소식 전하기", noPe: true },
   { num: "13", name: "두근거림" },
   { num: "14", name: "두통" },
   { num: "15", name: "떨림/운동이상" },
@@ -85,4 +85,12 @@ export function matchTopic(raw) {
   const key = normalizeTopic(raw);
   if (!key) return null;
   return INDEX.get(key) || null;
+}
+
+// 신체진찰이 없는 주제(12 나쁜 소식 전하기). 채점표 규칙대로 진찰 칸은 해당없음·만점이라 총점에는 20점이 들어가지만,
+// 화면에서 "진찰 20/20"이나 "신체진찰 100%"로 보이면 실제로 잘한 것처럼 읽히므로 진찰 점수는 "해당없음"으로 보여 주고
+// 영역별 성취율·약한 영역 계산에서는 뺀다.
+export function hasNoPhysicalExam(raw) {
+  const t = matchTopic(raw);
+  return Boolean(t && t.noPe);
 }

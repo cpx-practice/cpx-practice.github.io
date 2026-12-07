@@ -56,7 +56,7 @@ import { initInterviewTab } from "./interview.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
-import { TOPICS, matchTopic } from "./topics.js";
+import { TOPICS, matchTopic, hasNoPhysicalExam } from "./topics.js";
 import { downscaleImage, chunkText, joinChunks as joinImageChunks } from "./image.js";
 import { writeReport, reportErrorText } from "./reportId.js";
 import {
@@ -399,6 +399,7 @@ registerForm.addEventListener("submit", async (e) => {
   try {
     await updateProfile(cred.user, { displayName: nickname });
     whoName.textContent = nickname;
+    $("setWho").textContent = `${nickname} · ${cred.user.email}`;
     // merge — loadProfile 이 먼저 문서를 만들었어도 본인이 고칠 수 있는 칸만 덮어쓴다 (firestore.rules).
     await setDoc(
       doc(db, "users", cred.user.uid),
@@ -415,7 +416,8 @@ registerForm.addEventListener("submit", async (e) => {
   }
 });
 
-$("btnLogout").addEventListener("click", async (e) => {
+// 로그아웃은 위쪽 바(넓은 화면)와 설정 화면(모든 화면) 두 곳에 있다.
+async function logout(e) {
   e.preventDefault();
   await signOut(auth);
   // 같은 기기를 다른 사람이 쓸 수 있으니 이 기기에 저장해 둔 기록 사본을 지운다. 지우려면 연결을 먼저 닫아야 해서 새로 불러온다.
@@ -426,7 +428,9 @@ $("btnLogout").addEventListener("click", async (e) => {
     console.warn("기기에 저장된 기록 사본을 지우지 못했다", err);
   }
   location.reload();
-});
+}
+$("btnLogout").addEventListener("click", logout);
+$("btnLogout2").addEventListener("click", logout);
 
 // ---------- 저장 링크 (Claude 정식 채팅 등 훅이 없는 환경의 보조 업로드) ----------
 // 스킬이 평가 끝에 내는 링크: ?upload=1&topic=<topicId>&total=&history=&pe=&ppi=
@@ -528,6 +532,7 @@ onAuthStateChanged(auth, async (user) => {
   authSection.classList.add("hidden");
   navAuthed.classList.remove("hidden");
   whoName.textContent = user.displayName || user.email;
+  $("setWho").textContent = user.displayName ? `${user.displayName} · ${user.email}` : user.email || "";
 
   profile = await loadProfile(user);
   appConfig = await loadAppConfig();
@@ -822,7 +827,7 @@ function renderRecords(rows, { resetPaging = false } = {}) {
       <td data-label="주제">${escapeHtml(r.topic || "")}${r.source === "plugin" ? '<span class="pill">자동</span>' : ""}${r.source === "manual" ? '<span class="pill">링크</span>' : ""}</td>
       <td data-label="총점" class="score">${chip(r.totalScore)}</td>
       <td data-label="병력 /60">${dash(r.historyScore)}</td>
-      <td data-label="진찰 /20">${dash(r.peScore)}</td>
+      <td data-label="진찰 /20">${hasNoPhysicalExam(r.topic) ? '<span class="na">해당없음</span>' : dash(r.peScore)}</td>
       <td data-label="관계 /20">${dash(r.ppiScore)}</td>
       <td data-label="총평" class="note"><span class="note-clamp" title="눌러서 펼치기">${escapeHtml(r.note || "")}</span></td>
       <td class="actions">${hasDetail ? '<button class="btn ghost small js-detail">보기</button>' : ""}<button class="btn-del js-del" aria-label="이 기록 삭제">삭제</button></td>
@@ -909,9 +914,9 @@ async function openDetail(r) {
   if (typeof r.totalScore === "number") bits.push(`총점 ${r.totalScore}`);
   const sect = [
     ["병력", r.historyScore],
-    ["진찰", r.peScore],
+    ["진찰", hasNoPhysicalExam(r.topic) ? "해당없음" : r.peScore],
     ["환자-의사 관계", r.ppiScore],
-  ].filter(([, v]) => typeof v === "number");
+  ].filter(([, v]) => typeof v === "number" || v === "해당없음");
   if (sect.length) bits.push(sect.map(([n, v]) => `${n} ${v}`).join(" · "));
   if (r.grade) bits.push(`등급 ${r.grade}`);
   detailMeta.textContent = bits.join("  |  ");

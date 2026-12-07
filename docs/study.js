@@ -2,7 +2,7 @@
 // 자료는 scripts/build-study.mjs 가 cpx-worker 의 카드와 채점표에서 미리 만든 docs/study/*.json 이다(면담 서버를 쓰지 않는다).
 import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
-import { matchTopic, TOPICS } from "./topics.js";
+import { matchTopic, normalizeTopic, TOPICS } from "./topics.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -318,12 +318,16 @@ function gridHtml(topics, rows, { flat = false } = {}) {
     const meta = st
       ? `<span class="tg-count">${st.count}회 연습</span>${st.best !== null ? `<span class="tg-best">최고</span><span class="score-chip b${band(st.best)}">${st.best}</span>` : ""}`
       : `<span class="tg-new">미연습</span>`;
-    return `<button type="button" class="tg-card${st ? "" : " is-new"}" data-key="${esc(t.key)}">` +
+    // 검색칸에서 쓰는 이름 — 별칭(흉통·요통 등)으로 쳐도 찾아지게 같이 넣는다.
+    const q = normalizeTopic([t.name, ...(matchTopic(t.name)?.aliases || [])].join(" "));
+    return `<button type="button" class="tg-card${st ? "" : " is-new"}" data-key="${esc(t.key)}" data-q="${esc(q)}">` +
       `<span class="tg-name">${esc(t.name)}</span>` +
       `<span class="tg-sub">감별 진단 ${t.count}개</span>` +
       `<span class="tg-meta">${meta}</span></button>`;
   };
   return (
+    `<input type="search" class="tg-search" data-tg-search placeholder="주제 검색 (예: 흉통, 두통)" aria-label="주제 검색" autocomplete="off" />` +
+    `<p class="hint tg-search-empty hidden">그 이름의 주제가 없습니다.</p>` +
     `<div class="tg-progress"><div class="tg-progress-text"><b>${done} / ${topics.length}</b> 주제 연습 · ${pct}%</div>` +
     `<div class="tg-bar"><span style="width:${pct}%"></span></div></div>` +
     groups
@@ -486,6 +490,23 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     const card = e.target.closest && e.target.closest(".tg-card[data-key]");
     if (card) getTopic(card.dataset.key).catch(() => {});
   };
+  // 주제 목록 검색: 이름(별칭 포함)에 검색어가 들어간 카드만 남기고, 카드가 하나도 없는 계통 묶음은 숨긴다.
+  body.addEventListener("input", (e) => {
+    if (!e.target.matches || !e.target.matches("[data-tg-search]")) return;
+    const q = normalizeTopic(e.target.value);
+    let shown = 0;
+    body.querySelectorAll(".tg-group").forEach((g) => {
+      let n = 0;
+      g.querySelectorAll(".tg-card").forEach((c) => {
+        const hit = !q || (c.dataset.q || "").includes(q);
+        c.classList.toggle("hidden", !hit);
+        if (hit) n++;
+      });
+      g.classList.toggle("hidden", n === 0);
+      shown += n;
+    });
+    body.querySelector(".tg-search-empty")?.classList.toggle("hidden", shown > 0);
+  });
   body.addEventListener("pointerover", prefetch);
   body.addEventListener("touchstart", prefetch, { passive: true });
   body.addEventListener("click", (e) => {

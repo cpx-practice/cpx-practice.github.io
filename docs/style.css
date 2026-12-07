@@ -1644,7 +1644,8 @@ html { scrollbar-gutter: stable; }
 .study-card > summary {
   cursor: pointer;
   padding: 12px 0;
-  list-style-position: outside;
+  /* outside 면 테두리 없는 디자인에서 ▸ 표시가 화면 왼쪽 밖으로 나간다 (2026-12-07) */
+  list-style-position: inside;
 }
 .study-card[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 .study-card h4 { margin: 14px 0 6px; font-size: 0.92rem; color: var(--muted); }
@@ -2068,4 +2069,21 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 /* 좁은 폰(380px 이하)에서 로그인 후에는 글자를 빼고 마크만 둔다 */
 @media (max-width: 380px) {
   #navAuthed:not(.hidden) + .sister-link b { display: none; }
+}
+
+/* ===== 2026-12-07 UI 다듬기 ===== */
+/* 면담 입력줄: 입력칸이 기본 최소 너비를 고집해서 폰에서 '보내기' 버튼이 화면 오른쪽 밖으로 밀려났다 */
+.iv-input input { min-width: 0; width: auto; }
+.iv-input .btn { flex: none; }
+/* 진찰이 없는 주제(나쁜 소식 전하기)의 진찰 칸 */
+.na { color: var(--muted); font-size: 0.8em; white-space: nowrap; }
+/* 분석 탭 케이스별 점수의 "미실시 N개 펼치기" 줄 */
+.case-more > td { text-align: center; padding: 10px 8px; }
+/* 공부 탭 주제 검색 */
+.tg-search { width: 100%; margin: 10px 0 4px; }
+/* 좁은 화면 위쪽 바: 로그아웃은 설정 화면(계정 줄)으로 보내고, 설정은 테두리 있는 버튼으로 크게 */
+@media (max-width: 640px) {
+  #btnLogout { display: none; }
+  .topbar nav .subtab.toplink { min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; }
+  .topbar nav .subtab.toplink.active { border-color: var(--accent); }
 }
