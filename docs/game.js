@@ -8,6 +8,7 @@
 //   name    : 탭에 보이는 이름
 //   src     : 같은 사이트 안 주소. 같은 origin 이어야 로그인·밝기가 이어지고 아래 embedCss 를 넣을 수 있다
 //   embedCss: (선택) 탭 안에서만 숨길 것 — 게임 쪽 위쪽 바의 CPXpert 링크·밝기 버튼처럼 바깥과 겹치는 것
+//   fill    : (선택) true 면 iframe 을 내용 높이가 아니라 화면 남은 높이에 맞춘다 — 화면 전체를 쓰는 캔버스 게임용
 export const GAMES = [
   {
     id: "medmantle",
@@ -19,6 +20,16 @@ export const GAMES = [
       #xlink, #themebtn, #logout { display: none !important; }
       body { border-top: 0 !important; padding-bottom: 16px !important; }
     `,
+  },
+  {
+    // 3D 길 건너기 게임(2026-12-07 추가). 파일 하나짜리이고 three.js r128 을 cdnjs 에서 받는다.
+    // 화면 전체(100%)를 쓰고 스크롤·터치를 막는 게임이라 fill 로 띄운다. 최고점은 이 기기 localStorage crossing_best.
+    // 한 판이 끝나면 부모에 postMessage({type:"game-score", game:"crossing", score, coins}) 를 보내지만 아직 랭킹은 없다.
+    id: "crossing",
+    name: "길 건너 친구들",
+    title: "길 건너 친구들 (3D 길 건너기)",
+    src: "/games/crossing/",
+    fill: true,
   },
 ];
 
@@ -58,11 +69,21 @@ export function initGameTab(host, nav) {
   });
 
   function fit(frame) {
+    if (frame?._game?.fill) return fill(frame);
     const doc = frame?.contentDocument;
     if (!doc?.body) return;
     // body 높이(내용 기준)만큼 iframe 을 늘려 바깥 페이지 하나로 스크롤한다 — 폰에서 스크롤이 두 겹이 되지 않게.
     const h = Math.ceil(doc.body.getBoundingClientRect().height);
     if (h > 0) frame.style.height = `${Math.max(h, 480)}px`;
+  }
+
+  // 화면 전체를 쓰는 게임: iframe 위쪽부터 창 아래까지 채운다(페이지 맨 위 기준). 게임 안에서 스크롤·터치를 막으니
+  // 바깥 페이지도 거의 스크롤되지 않게 한다. "새 창으로 열기" 줄은 그 아래에 남는다.
+  function fill(frame) {
+    if (frame.hidden || frame.classList.contains("loading")) return;
+    const vh = window.visualViewport?.height || window.innerHeight;
+    const top = frame.getBoundingClientRect().top + window.scrollY;
+    frame.style.height = `${Math.max(Math.floor(vh - top - 8), 360)}px`;
   }
 
   function onFrameLoad(game, frame) {
@@ -76,12 +97,21 @@ export function initGameTab(host, nav) {
     }
     doc.documentElement.classList.add("cpx-embed");
     copyTheme(document.documentElement, doc.documentElement);
-    frame._obs?.disconnect();
-    frame._obs = new ResizeObserver(() => fit(frame));
-    frame._obs.observe(doc.body);
-    fit(frame);
     frame.classList.remove("loading");
+    if (!game.fill) {
+      frame._obs?.disconnect();
+      frame._obs = new ResizeObserver(() => fit(frame));
+      frame._obs.observe(doc.body);
+    }
+    // 불러오는 중 문구를 먼저 숨겨야 fill 이 그 문구 높이만큼 덜 채우지 않는다.
     if (game === current) loadingMsg.classList.add("hidden");
+    fit(frame);
+    if (game === current && game.fill) focusGame(frame);
+  }
+
+  // 키보드로 하는 게임은 iframe 안에 초점이 있어야 방향키가 먹는다. 탭을 고르면 바로 칠 수 있게 초점을 넘긴다.
+  function focusGame(frame) {
+    try { frame.contentWindow?.focus(); } catch {}
   }
 
   function show(game) {
@@ -98,6 +128,7 @@ export function initGameTab(host, nav) {
       frame.className = "game-frame loading";
       frame.title = game.title || game.name;
       frame.setAttribute("allow", "clipboard-write");
+      frame._game = game;
       frame.addEventListener("load", () => onFrameLoad(game, frame));
       frame.src = game.src;
       frames.set(game.id, frame);
@@ -108,7 +139,13 @@ export function initGameTab(host, nav) {
     openLink.href = game.src;
     openLink.textContent = `${game.name} 새 창으로 열기`;
     fit(frame);
+    if (game.fill && !frame.classList.contains("loading")) focusGame(frame);
   }
+
+  // 창 크기가 바뀌면(폰 회전·주소창 접힘) 화면을 채우는 게임 높이를 다시 맞춘다.
+  const refit = () => { for (const f of frames.values()) if (f._game?.fill) fill(f); };
+  window.addEventListener("resize", refit);
+  window.visualViewport?.addEventListener("resize", refit);
 
   // 바깥 밝기 버튼을 누르면 띄워 둔 게임 모두에 바로 반영한다.
   new MutationObserver(() => {
