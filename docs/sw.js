@@ -18,6 +18,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // 메드맨틀(/medmantle/)은 따로 배포되는 별도 앱이다. 건드리지 않는다 — 여기서 받으면 메드맨틀 화면이
+  // 홈("/") 저장본 자리에 덮어써져, 인터넷이 약할 때 CPXpert 홈 대신 메드맨틀이 뜰 수 있었다(2026-12-07).
+  if (url.pathname === "/medmantle" || url.pathname.startsWith("/medmantle/")) return;
 
   // 공부 자료는 서버 것을 먼저 받는다 — 저장본을 먼저 보여 주면 배포 직후 첫 방문에 옛 자료(새 카드 없음)가 보였다(2026-11-29).
   // 서버가 2.5초 안에 답하지 않거나 끊겨 있으면 저장본을 쓴다(약한 인터넷·오프라인).
