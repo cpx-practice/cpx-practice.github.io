@@ -69,7 +69,7 @@
       <a href="#" id="btnLogout">로그아웃</a>
     </nav>
     <!-- 메드맨틀(의학용어 게임): 같은 사이트 /medmantle/ 에 있어 로그인이 그대로 이어진다 -->
-    <a class="sister-link" href="/medmantle/" title="의학용어 맞히기 게임 MedMantle 열기" aria-label="MedMantle (의학용어 게임) 열기"><svg class="sister-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor"/><path d="M3 13h5l2-6 3 11 2-7 1.5 2H21" fill="none" stroke="var(--panel)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>MedMantle</b><span aria-hidden="true"> ↗</span></a>
+    <a class="sister-link" href="/medmantle/" title="의학용어 맞히기 게임 MedMantle 열기" aria-label="MedMantle (의학용어 게임) 열기"><svg class="sister-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor"/><path d="M3 13h5l2-6 3 11 2-7 1.5 2H21" fill="none" stroke="var(--panel)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>MedMantle</b></a>
     <button id="btnTheme" class="theme-toggle" type="button" aria-label="화면 밝기 전환"></button>
   </header>
 
@@ -494,6 +494,14 @@
         <div class="panel">
           <h2>설정</h2>
           <ul class="settings-list">
+            <!-- 좁은 화면에서는 위쪽 바의 로그아웃을 숨기고 여기서 로그아웃한다 -->
+            <li>
+              <div>
+                <div class="sl-title">계정</div>
+                <div class="sl-desc" id="setWho"></div>
+              </div>
+              <button class="btn ghost small" id="btnLogout2" type="button">로그아웃</button>
+            </li>
             <li>
               <div>
                 <div class="sl-title">문진 대화 저장</div>
