@@ -58,3 +58,40 @@ test("결과 카드: 점수·같은 주제로 다시·필수 검사 표시", () 
   assert.match(h, /케이스: 두통/);
   assert.doesNotMatch(againHtml("두통", false), /data-again="두통"/);
 });
+
+test("점수표: 내가 한 말·놓친 항목만 버튼, 걸린 시간 막대", async () => {
+  const { timingHtml } = await import("../docs/evalView.js");
+  const rows = {
+    rows: [
+      { section: "병력청취", key: "intro", label: "도입", mark: "O", got: 5, pts: 5 },
+      { section: "병력청취", key: "ice", label: "ICE", mark: "X", got: 0, pts: 6 },
+      { section: "병력청취", subtotal: true, got: 5, pts: 11 },
+    ],
+  };
+  const h = scoreTableHtml(rows, [], { intro: { quotes: ["저는 <의사>입니다"] }, ice: { quotes: [], note: "질문 3개" } });
+  assert.match(h, /<tr class="item full">/);
+  assert.match(h, /내가 한 말<\/span> <q>저는 &lt;의사&gt;입니다<\/q>/);
+  assert.match(h, /질문 3개/);
+  assert.match(h, /놓친 항목만 \(1\)/);
+  assert.doesNotMatch(scoreTableHtml(rows, []), /내가 한 말/);
+  assert.equal(timingHtml(null), "");
+  assert.match(timingHtml({ history: 402, pe: 159, close: 132, total: 693, hasPE: true }), /병력청취 <b>6분 42초<\/b>.*합계 11분 33초|합계 11분 33초[\s\S]*병력청취 <b>6분 42초<\/b>/);
+});
+
+test("결과 창: 걸린 시간 줄은 채점문에서 빼고 막대로 그린다", () => {
+  const line = "걸린 시간: 병력청취 1분 (합계 1분, 환자 답을 기다린 시간 제외)";
+  const h = evalCardHtml({
+    record: { total: 80, grade: "양호" },
+    mdText: `${line}\n\n총평: 좋음`,
+    topic: "두통",
+    scored: null,
+    nextHtml: "",
+    records: null,
+    canStudy: false,
+    timing: { history: 60, pe: 0, close: 0, total: 60, hasPE: false },
+  });
+  assert.match(h, /영역별 걸린 시간/);
+  assert.doesNotMatch(h, /걸린 시간: 병력청취/);
+  // timing 이 없으면(예전 화면 흐름) 채점문 그대로
+  assert.match(evalCardHtml({ record: {}, mdText: line, scored: null, nextHtml: "" }), /걸린 시간: 병력청취/);
+});

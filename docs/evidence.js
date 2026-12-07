@@ -1,0 +1,91 @@
+// 채점표 항목별 "내가 한 말" — 학생 발화 가운데 그 항목의 근거가 될 만한 말을 한두 개 골라 붙인다.
+// 화면·Firestore 를 모르므로 노드에서 그대로 검증한다(test/evidence.test.mjs). 결과 창 점수표(evalView.js)가 쓴다.
+//
+// scoring.js auditMarks 가 점수를 낮출 때 쓰는 것과 같은 표현 기준(CHECKS)으로 찾는다. 점수는 바꾸지 않고 보여 주기만 한다.
+// 표현으로 가려낼 수 없는 항목(라포·질문 순서·공감·언어사용)은 붙이지 않는다.
+// 주호소&현병력은 질문이 많아 한두 개로는 근거가 되지 않으므로, 진찰 전 질문 수만 적는다.
+import { CHECKS, CUE, PAREN_EXAM, redFlagHits } from "./scoring.js";
+
+const MAX_QUOTES = 2;
+const MAX_LEN = 70;
+const VITALS = /(혈압|맥박|체온|호흡|활력|산소\s*포화|열\s*좀|열을\s*재)/;
+const QUESTION = /\?|요\s*$|까\s*$|세요|나요|어요|에요/;
+
+// 짧은 말은 통째로, 긴 말은 매칭된 문장만, 그 문장도 길면 매칭된 자리 앞뒤만 잘라 붙인다 — 표가 길어지지 않게.
+function clip(text, re) {
+  const t = String(text).replace(/\s+/g, " ").trim();
+  if (t.length <= MAX_LEN) return t;
+  const sentences = t.split(/(?<=[.?!。])\s+/);
+  const hit = (re && sentences.find((s) => re.test(s))) || sentences[0] || t;
+  if (hit.length <= MAX_LEN) return hit;
+  const at = re ? Math.max(0, hit.search(re)) : 0;
+  const from = Math.max(0, Math.min(at - 20, hit.length - (MAX_LEN - 2)));
+  return (from > 0 ? "…" : "") + hit.slice(from, from + MAX_LEN - 2) + (from + MAX_LEN - 2 < hit.length ? "…" : "");
+}
+
+function pick(list, re, max = MAX_QUOTES) {
+  const out = [];
+  for (const t of list) {
+    if (!re.test(t)) continue;
+    const q = clip(t, re);
+    if (!out.includes(q)) out.push(q);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+const anyOf = (...res) => new RegExp(res.map((r) => r.source).join("|"));
+
+/**
+ * history: [{role, text}] — "평가" 직전까지의 대화. opts.redFlagQs: 이 주제의 위험 신호 질문, opts.badNews: 나쁜 소식 전하기 주제인지.
+ * 돌려주는 값: { [marks 키]: { quotes: [학생 말…], note?: "…" } }. 찾은 것이 없는 항목은 빠진다.
+ */
+export function itemEvidence(history, opts = {}) {
+  if (!Array.isArray(history)) return {};
+  const cut = history.findIndex((h) => h.role === "user" && /^\s*평가\s*$/.test(String(h.text || "")));
+  const turns = (cut >= 0 ? history.slice(0, cut) : history).filter((h) => h.role === "user").map((h) => String(h.text || ""));
+  // 괄호 안(진찰 동작 지문)은 말이 아니라서 문진 항목 근거에서는 뺀다.
+  const plain = (t) => t.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  const said = turns.map((t, i) => ({ i, raw: t, t: plain(t) })).filter((x) => !CUE.test(x.raw) && x.t);
+  const peStart = turns.findIndex((t) => /^\s*진찰\s*$/.test(t) || PAREN_EXAM.test(t));
+  let lastAct = -1;
+  turns.forEach((t, i) => {
+    if (peStart >= 0 && i >= peStart && !CUE.test(t) && (PAREN_EXAM.test(t) || CHECKS.examAct.test(t))) lastAct = i;
+  });
+  const before = said.filter((x) => peStart < 0 || x.i < peStart).map((x) => x.t);
+  const pe = peStart < 0 ? [] : said.filter((x) => x.i >= peStart && x.i <= lastAct).map((x) => x.raw.replace(/\s+/g, " ").trim());
+  const after = said.filter((x) => peStart < 0 ? false : x.i > Math.max(peStart, lastAct)).map((x) => x.t);
+  const all = said.map((x) => x.t);
+
+  const ev = {};
+  const put = (key, quotes, note) => {
+    if (quotes.length || note) ev[key] = note ? { quotes, note } : { quotes };
+  };
+
+  put("intro", pick(all.slice(0, 4), anyOf(CHECKS.selfIntro, CHECKS.openQ, CHECKS.idCheck)));
+  put("summary", pick(all, anyOf(CHECKS.summary, CHECKS.peSummary)));
+  put("closing", pick(all.slice(-3).reverse(), CHECKS.closing, 1));
+
+  if (!opts.badNews) {
+    const qs = before.filter((t) => QUESTION.test(t) && !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(t));
+    if (qs.length) put("hpi", [], `${peStart >= 0 ? "진찰 전" : "면담 중"} 질문 ${qs.length}개`);
+    put("ice", pick(all, anyOf(CHECKS.iceIdea, CHECKS.iceConcern, CHECKS.iceExpect)));
+    const flags = Array.isArray(opts.redFlagQs) && opts.redFlagQs.length ? before.filter((t) => redFlagHits(opts.redFlagQs, [t]) > 0) : [];
+    put("redflag", [...new Set([...flags.map((t) => clip(t)), ...pick(before, CHECKS.weight, 1)])].slice(0, MAX_QUOTES));
+    put("pmh", pick(before, CHECKS.pmh));
+    // 마무리(진찰 뒤, 진찰이 없으면 끝 네 마디)에서 안내한 말
+    const closingTalk = peStart >= 0 ? after : all.slice(-4);
+    put("safety", pick(closingTalk, anyOf(CHECKS.safety, CHECKS.feasible)));
+  }
+
+  if (pe.length) {
+    // 진찰 신호 바로 앞 말까지 — "진찰하겠습니다, 괜찮으세요?"를 신호 전에 하는 학생이 많다.
+    const prev = said.filter((x) => x.i === peStart - 1).map((x) => x.t);
+    put("consent", pick([...prev, ...pe.map(plain)], anyOf(CHECKS.consentPermit, CHECKS.consent), 1));
+    put("vitals", pick(pe, VITALS, 1));
+    const acts = pe.filter((t) => (PAREN_EXAM.test(t) || CHECKS.examAct.test(t)) && !VITALS.test(t));
+    // 핵심 수기 1·2 는 어느 진찰이 어느 칸인지 말로 가를 수 없어 진찰 동작을 1 칸에 모아 보여 준다.
+    put("pe1", acts.slice(0, 3).map((t) => clip(t)));
+  }
+  return ev;
+}

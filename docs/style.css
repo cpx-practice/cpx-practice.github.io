@@ -2112,3 +2112,24 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .game-foot { margin: 8px 0 0; text-align: right; }
 .game-open { font-size: 0.82rem; color: var(--muted); text-decoration: none; }
 .game-open:hover { color: var(--accent); text-decoration: underline; }
+
+/* ---------- 채점 결과: 놓친 항목만 보기 · 내가 한 말 · 영역별 걸린 시간 (2026-12-07) ---------- */
+.iv-score-filter { display: flex; justify-content: flex-end; margin: 10px 0 0; }
+.iv-score-filter .seg-btn:disabled { opacity: 0.5; cursor: default; }
+/* 만점·해당없음 줄만 숨긴다. 구역 제목과 소계는 남겨 어느 영역에서 깎였는지 보이게 한다. */
+.iv-score.only-missed tr.item.full { display: none; }
+.iv-item-said { margin-top: 3px; font-size: 0.78rem; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.iv-item-said q { quotes: "“" "”"; color: var(--text); }
+.iv-item-said q + q { margin-left: 4px; }
+.iv-said-label { display: inline-block; margin-right: 2px; padding: 0 5px; border-radius: 4px; font-size: 0.7rem; color: var(--muted); background: var(--inset); }
+.iv-time { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.iv-time-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; font-size: 0.86rem; }
+.iv-time-head .hint { font-size: 0.75rem; }
+.iv-time-bar { display: flex; gap: 2px; height: 8px; margin: 8px 0 6px; border-radius: 4px; overflow: hidden; }
+.iv-time-bar .part { display: block; min-width: 3px; }
+.iv-time .s0 { background: var(--accent); }
+.iv-time .s1 { background: var(--ok); }
+.iv-time .s2 { background: var(--warn-text); }
+.iv-time-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); }
+.iv-time-legend b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.iv-time-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
