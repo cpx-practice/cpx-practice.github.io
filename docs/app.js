@@ -55,6 +55,7 @@ import { initAdminUsage } from "./adminUsage.js";
 import { initInterviewTab } from "./interview.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
+import { initGameTab } from "./game.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { TOPICS, matchTopic, hasNoPhysicalExam } from "./topics.js";
 import { downscaleImage, chunkText, joinChunks as joinImageChunks } from "./image.js";
@@ -152,6 +153,7 @@ const views = {
   report: $("viewReport"),
   pair: $("viewPair"), // 화면 이름은 "이용 방법"
   settings: $("viewSettings"),
+  game: $("viewGame"),
 };
 
 // 면담 탭은 가입(승인)된 계정 모두에게 열려 있고, 관리자가 계정 목록에서 끈 계정(aiInterview === false)에서만 숨긴다 (setInterviewTab).
@@ -197,6 +199,8 @@ function startInterviewOn(topicName) {
 }
 
 // 홈 — 사이트를 열면 처음 보는 요약 화면 (home.js).
+const gameTab = initGameTab($("viewGame"));
+
 const homeTab = initHomeTab({
   getRecords: () => currentRows,
   canInterview: () => tabInterview && !tabInterview.classList.contains("hidden"),
@@ -239,6 +243,7 @@ function activateView(viewName, { push = true } = {}) {
   if (viewName === "analysis") drawAnalytics();
   if (viewName === "home") homeTab.refresh();
   if (viewName === "study") studyTab.refresh();
+  if (viewName === "game") gameTab.refresh();
   if (push) history.pushState({ view: viewName }, "", `#${viewName}`);
 }
 
@@ -248,6 +253,15 @@ window.addEventListener("popstate", (e) => {
 
 document.querySelectorAll(".subtab").forEach((btn) => {
   btn.addEventListener("click", () => activateView(btn.dataset.view));
+});
+
+// 위쪽 바의 MedMantle 링크 — 로그인해 있으면 페이지를 떠나지 않고 게임 탭을 연다.
+// 로그인 전(대시보드가 안 보일 때)에는 예전처럼 /medmantle/ 로 간다 (메드맨틀은 구글 계정만으로도 할 수 있다).
+document.querySelector(".sister-link")?.addEventListener("click", (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // 새 탭으로 열기는 그대로 둔다
+  if (dashboardSection.classList.contains("hidden")) return;
+  e.preventDefault();
+  activateView("game");
 });
 
 // ---------- 좌상단 로고 — 기본 화면(내 기록)으로 이동 ----------
