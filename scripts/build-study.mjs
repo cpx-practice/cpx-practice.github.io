@@ -178,6 +178,11 @@ function scenarioClues(s) {
     }
     pe.push({ label: k, text: t });
   }
+  // 진찰 때 지킬 점 — 카드의 studyNotes(학생용 요점). 진찰 소견에 섞으면 AI 환자가 정답을 읽어 줘서
+  // 워커는 소견에서 뺐고(2026-12-06, 02-2), 공부 자료에는 남겨야 해서 따로 둔 칸이다(2026-12-07). 면담 프롬프트에는 안 들어간다.
+  const peNotes = Object.entries(s.studyNotes || {})
+    .map(([k, v]) => ({ label: k, text: f(v) }))
+    .filter((n) => nonEmpty(n.text));
   // 놓치면 안 되는 질문 — 답이 "있다" 쪽인 Red flag (없다·아니다로 시작하는 답은 뺀다)
   const flags = [];
   for (const [q, a] of Object.entries(s.redFlags || {})) {
@@ -197,6 +202,7 @@ function scenarioClues(s) {
     history,
     vitals: vitalClues(s.pe?.vitals),
     pe: pe.slice(0, 10),
+    ...(peNotes.length ? { peNotes } : {}),
   };
 }
 

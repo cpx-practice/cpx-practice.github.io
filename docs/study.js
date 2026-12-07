@@ -40,6 +40,7 @@ function matrixHtml(scenarios) {
     ["과거력·약", (s) => s.history.map((h) => `${h.label}: ${h.text}`).join(" / ")],
     ["활력징후", (s) => join(s.vitals)],
     ["이상 진찰 소견", (s) => s.pe.map((p) => `${p.label}: ${p.text}`).join(" / ")],
+    ["진찰 때 지킬 점", (s) => (s.peNotes || []).map((p) => `${p.label}: ${p.text}`).join(" / ")],
   ];
   const body = R.map(([label, get]) => {
     const cells = scenarios.map(get);
