@@ -1,0 +1,99 @@
+name: Sync Study
+
+# 공부 탭 자료(docs/study)를 워커 카드로 자동 갱신한다.
+# docs/study 는 cpx-worker 의 카드(src/cases)·채점표(refs)와 이 저장소의 study-guides 로 만든다(scripts/build-study.mjs).
+# 워커 카드가 main 에 합쳐져도 여기서 다시 만들지 않으면 공부 자료가 어긋난다 — 2026-12-03~06 에 그렇게 밀려
+# studyFresh 테스트가 깨졌고 PR #14 로 손으로 맞췄다. 그래서 이 작업이 대신 한다:
+#   워커 main 으로 다시 만들기 → 달라졌으면 사이트 테스트 전체 → main 에 커밋 → deploy-hosting 실행.
+# 달라진 게 없으면 아무것도 하지 않는다.
+#
+# 언제 도는가
+#   - 워커 main 에 카드·채점표가 합쳐질 때: cpx-worker 의 notify-site.yml 이 repository_dispatch 로 부른다
+#     (워커에 SITE_DISPATCH_TOKEN 비밀값이 있을 때만. 없으면 아래 매시간 실행이 잡는다).
+#   - 이 저장소 main 에 study-guides/ 나 빌드 스크립트가 바뀔 때.
+#   - 매시간(17분). GitHub 예약 실행은 몇 분~수십 분 늦을 수 있다.
+#   - Actions 탭에서 손으로.
+# 참고: GITHUB_TOKEN 으로 한 푸시는 다른 워크플로를 깨우지 않는다. 그래서 deploy-hosting 을 직접 부른다.
+on:
+  repository_dispatch:
+    types: [worker-cards-changed]
+  push:
+    branches: [main]
+    paths:
+      - "study-guides/**"
+      - "scripts/build-study.mjs"
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+
+# 겹쳐 돌면 같은 커밋을 두 번 만들 수 있으니 한 번에 하나씩.
+concurrency:
+  group: sync-study
+  cancel-in-progress: false
+
+permissions:
+  contents: write # main 에 커밋
+  actions: write # deploy-hosting 실행
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      # 빌드 스크립트가 ../cpx-worker 를 읽으므로 두 저장소를 나란히 받는다. 사이트는 어느 갈래에서 불러도 main 기준.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: site
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: raphael4040-ash/cpx-worker
+          ref: main
+          path: cpx-worker
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: 공부 자료 다시 만들기
+        working-directory: site
+        run: node scripts/build-study.mjs
+
+      - name: 바뀐 파일 확인
+        id: diff
+        working-directory: site
+        run: |
+          git add -A docs/study
+          if git diff --cached --quiet; then
+            echo "공부 자료가 이미 최신입니다."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "바뀐 파일 $(git diff --cached --name-only | wc -l)개:"
+            git diff --cached --stat | tail -20
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 테스트가 하나라도 실패하면 커밋·배포하지 않는다(카드 계약·교차 저장소 값 검사 포함).
+      - name: 사이트 테스트
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: site
+        run: node --test
+
+      - name: main 에 커밋
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: site
+        run: |
+          w=$(git -C ../cpx-worker rev-parse --short HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "공부 자료 자동 갱신 — 워커 카드 cpx-worker@$w 기준"
+          # 그사이 main 에 다른 커밋이 들어왔으면 그 위로 옮긴다. 충돌하면 실패로 끝나고 다음 실행이 다시 한다.
+          git pull -q --rebase origin main
+          git push origin HEAD:main
+
+      - name: 사이트 배포 실행
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-hosting.yml --ref main -R "$GITHUB_REPOSITORY"
