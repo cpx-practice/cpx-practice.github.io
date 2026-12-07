@@ -199,7 +199,7 @@ function startInterviewOn(topicName) {
 }
 
 // 홈 — 사이트를 열면 처음 보는 요약 화면 (home.js).
-const gameTab = initGameTab($("viewGame"));
+const gameTab = initGameTab($("viewGame"), $("gameNav"));
 
 const homeTab = initHomeTab({
   getRecords: () => currentRows,
@@ -238,7 +238,10 @@ function activateView(viewName, { push = true } = {}) {
   const tabFor = viewName === "analysis" ? document.querySelector('.subtab[data-view="records"]') : btn;
   tabFor.classList.add("active");
   // 게임은 위쪽 오른편 "게임" 버튼으로 여는 화면이라 그 버튼에 켜짐 표시를 한다.
-  document.querySelector(".sister-link")?.classList.toggle("active", viewName === "game");
+  // 게임 화면은 창 전체가 게임으로 넘어간 것처럼: 위쪽 바는 게임 바로, 아래 줄 탭은 숨김 (style.css 의 body.game-mode).
+  const wasGame = document.body.classList.contains("game-mode");
+  document.body.classList.toggle("game-mode", viewName === "game");
+  if (wasGame !== (viewName === "game")) window.scrollTo(0, 0);
   for (const [name, el] of Object.entries(views)) {
     el.classList.toggle("hidden", name !== viewName);
   }

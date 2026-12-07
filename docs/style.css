@@ -2088,12 +2088,26 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
   .topbar nav .subtab.toplink.active { border-color: var(--accent); }
 }
 
-/* ===== 게임 탭 (메드맨틀을 iframe 으로, game.js) ===== */
-.game-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 8px; }
-.game-bar .game-switch { margin: 0; }
-.sister-link.active { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
-.game-open { font-size: 0.85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.game-open:hover { color: var(--accent-hover); text-decoration: underline; }
+/* ===== 게임 화면 (game.js) — 들어가면 창 전체가 게임으로 넘어간 것처럼 ===== */
+/* 위쪽 바: 평소 오른편(이름·설정·로그아웃·게임 버튼)을 숨기고 "‹ CPXpert" + 게임 탭 + 밝기 버튼만 남긴다. 아래 줄 탭도 숨긴다. */
+.game-nav, .brand-back { display: none; }
+body.game-mode #navAuthed,
+body.game-mode .sister-link,
+body.game-mode #dashboardSection > .subnav { display: none !important; }
+body.game-mode .brand-back { display: inline; font-size: 1.4rem; line-height: 1; margin-right: -4px; color: var(--muted); }
+body.game-mode .brand { font-size: 0.95rem; }
+body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 2px; margin: 0 auto 0 14px; padding-left: 14px; border-left: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.gtab { font: inherit; font-weight: 700; font-size: 0.95rem; background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.gtab:hover { color: var(--text); }
+.gtab.active { color: var(--accent); border-bottom-color: var(--accent); }
+@media (max-width: 420px) {
+  body.game-mode .topbar nav.game-nav { margin-left: 8px; padding-left: 8px; }
+  .gtab { padding: 6px 7px; }
+}
 .game-loading { margin: 12px 0; }
 .game-frame { display: block; width: 100%; height: 70vh; border: 0; }
 .game-frame.loading { visibility: hidden; height: 0; }
+.game-frame[hidden] { display: none; }
+.game-foot { margin: 8px 0 0; text-align: right; }
+.game-open { font-size: 0.82rem; color: var(--muted); text-decoration: none; }
+.game-open:hover { color: var(--accent); text-decoration: underline; }
