@@ -24,6 +24,8 @@ import { evalCardHtml, againHtml, mockNextHtml } from "./evalView.js";
 import { stripMetaNotes, looksLikeEvaluation, extractRecord, stripRecordBlock, buildTranscript, buildRecordDocs } from "./evalRecord.js";
 import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { EXAM_SETS } from "./examSets.js";
+import { phaseTimes, timingLine } from "./timing.js";
+import { itemEvidence } from "./evidence.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
@@ -159,7 +161,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   let systemPrompt = null;
   let workerModel = null; // 워커가 권하는 Gemini 기본 모델
   let safetySettings = null;
-  let history = []; // 제공자 중립 형식 [{role:"user"|"assistant", text}]
+  let history = []; // 제공자 중립 형식 [{role:"user"|"assistant", text, at}] — at 은 영역별 걸린 시간(timing.js)용 시각
+  let ivStartedAt = 0; // 면담을 시작한 시각 (영역별 걸린 시간의 출발점)
   let topicLabel = "";
   let sessionId = null;
   let evalDone = false; // 평가가 끝났는지 — 오류 제보에 주제를 넣어도 되는 때(평가 전에는 무작위 케이스를 가려야 한다)
@@ -665,7 +668,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     onStudy(topic, b.dataset.study || "");
   });
 
-  function showEvalResult(record, mdText, topic, scored) {
+  function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null } = {}) {
     let nextHtml;
     if (mock && !mock.finished) {
       mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
@@ -683,6 +686,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       // 같은 주제를 전에 면담한 적이 있으면 그때와 견준다(관리자 기능 스위치 compare).
       records: getRecords && getFeatures && getFeatures().compare ? getRecords() : null,
       canStudy: !!onStudy,
+      timing,
+      evidence,
     });
     $("ivResultBody").dataset.topic = topic || "";
     $("ivResultBody").scrollTop = 0;
@@ -705,6 +710,14 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     return opts.length ? opts[Math.floor(Math.random() * opts.length)] : "";
   }
   $("ivResultBody").addEventListener("click", (e) => {
+    // 점수표 "전체 / 놓친 항목만" — 만점·해당없음 줄을 숨기거나 다시 보인다.
+    const filterBtn = e.target.closest("[data-score-filter]");
+    if (filterBtn) {
+      const card = filterBtn.closest(".iv-eval-card");
+      card?.querySelector(".iv-score")?.classList.toggle("only-missed", filterBtn.dataset.scoreFilter === "missed");
+      card?.querySelectorAll("[data-score-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === filterBtn)));
+      return;
+    }
     if (e.target.closest("[data-mock-stop]")) {
       $("btnIvResultExit").click(); // 모의고사 중 나가기 — btnEndInterview 가 모의고사를 끝내고 홈으로 보낸다
       return;
@@ -879,7 +892,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       const data = await postJson(
         endpoint + "/interview/ai/chat",
         user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {},
-        { sessionId: aiSessionId, messages: history }
+        { sessionId: aiSessionId, messages: history.map(({ role, text }) => ({ role, text })) }
       );
       if (!data?.reply) throw emptyResponse();
       // 평가 턴이면 워커가 같은 보정 규칙(scoring.js 사본)으로 마크·점수를 맞춰 함께 보낸다 — 화면 버전에 따라 점수가 갈리지 않게.
@@ -1122,6 +1135,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       topicLabel = data.topic || "무작위";
       voice.setSpeaker(data.speaker); // 읽어 주기 목소리를 환자(또는 대신 답하는 보호자)의 성별·나이에 맞춘다
       history = [];
+      ivStartedAt = Date.now();
       sessionId = crypto.randomUUID();
       ivInput.value = ""; // 이전 면담의 남은 글자가 첫 메시지에 섞이지 않게
       setWalkedOut(false);
@@ -1169,7 +1183,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     $("btnIvSend").disabled = true;
     voice.stop(); // 읽던 환자 답·듣던 마이크를 멈춘다
     addBubble("의사", text);
-    history.push({ role: "user", text: text.slice(0, 4000) });
+    history.push({ role: "user", text: text.slice(0, 4000), at: Date.now() });
     ivInput.value = "";
     ivStatus.textContent = "";
     showTyping();
@@ -1202,7 +1216,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       if (!isEvalCue && !examStarted) reply = stripMetaNotes(reply) || reply;
       hideTyping();
       ivStatus.textContent = "";
-      history.push({ role: "assistant", text: reply });
+      history.push({ role: "assistant", text: reply, at: Date.now() });
 
       let record = extractRecord(reply);
       const serverAudit = lastServerAudit;
@@ -1233,12 +1247,22 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           for (const k of ["history", "pe", "ppi", "total", "grade"]) record[k] = scored[k];
           shown = reconcileTotal(shown, scored); // 서술문의 총점도 계산값으로 (AI 가 쓴 숫자가 표와 엇갈리지 않게)
         }
+        // 영역별 걸린 시간 — 결과 창에 막대로, 채점문에는 한 줄로 남겨 기록 탭에서 다시 열어도 보이게 한다.
+        const talk = history.slice(0, -1);
+        const evalTurn = [...talk].reverse().find((h) => h.role === "user");
+        const timing = phaseTimes(talk, ivStartedAt, evalTurn?.at);
+        if (timingLine(timing)) shown = `${timingLine(timing)}\n\n${shown}`;
+        // 항목별 "내가 한 말" — 결과 창 점수표에만 붙인다(점수는 바꾸지 않는다).
+        const evidence = itemEvidence(talk, {
+          redFlagQs: await redFlagQuestions(topicLabel || record.topic),
+          badNews: String(record.topic || topicLabel || "").trim() === "나쁜 소식 전하기",
+        });
         // 점수가 높은데 등급만 미흡이면 왜 그런지 보여야 한다 — 이유를 채점문 맨 앞에 붙여 결과 창과 기록에 함께 남긴다.
         if (record.fatal) shown = `미흡 사유: ${fatalReason(record)}\n\n${shown}`;
         // 이 주제의 필수 검사 가운데 빠지거나 어긋난 것 — 모델이 Safety 근거를 "필수/학생" 형식으로 잘 쓰지 않아 기록 칸에서 따로 보여 준다.
         const missed = missedRequired(record);
         if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
-        showEvalResult(record, shown, record.topic || topicLabel, scored);
+        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence });
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
         await saveRecord(record, shown);
         addBubble("__note", "채점 결과가 \"기록\" 탭에 저장되었습니다.");

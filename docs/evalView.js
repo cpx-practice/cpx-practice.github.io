@@ -4,12 +4,15 @@ import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
 import { findReason, parseEvalItems, stripEvalItems } from "./export.js";
 import { fatalReason, missedRequired, compareWithPrevious, weakItems } from "./scoring.js";
 import { matchTopic } from "./topics.js";
+import { phaseParts, fmtDuration, stripTimingLine } from "./timing.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
 // 코드가 계산한 항목별 점수표 (scoring.js). AI 가 적은 숫자는 쓰지 않는다.
 // 점수 표 하나에 항목·평가·점수와 채점문의 근거를 합친다. 근거는 항목 이름 아래 작은 글씨로 붙는다.
-export function scoreTableHtml(scored, items = []) {
+// evidence(evidence.js itemEvidence)가 있으면 그 항목에서 학생이 실제로 한 말을 근거 아래에 붙인다.
+// 만점(O)·해당없음 줄은 "full" 로 표시해 두고, 위의 "놓친 항목만" 버튼이 표에 only-missed 를 붙이면 그 줄만 숨긴다.
+export function scoreTableHtml(scored, items = [], evidence = null) {
   if (!scored) return "";
   let section = "";
   const body = scored.rows
@@ -18,14 +21,42 @@ export function scoreTableHtml(scored, items = []) {
       const head = r.section !== section ? `<tr class="sec"><th colspan="3">${esc(r.section)}</th></tr>` : "";
       section = r.section;
       const why = findReason(items, r.label);
+      const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
     .join("");
-  return `<table class="iv-score"><tbody>${body}</tbody></table>`;
+  const missed = scored.rows.filter((r) => !r.subtotal && r.mark !== "O" && r.mark !== "N").length;
+  const filter =
+    `<div class="iv-score-filter"><span class="seg" role="group" aria-label="점수표 보기">` +
+    `<button type="button" class="seg-btn" data-score-filter="all" aria-pressed="true">전체</button>` +
+    `<button type="button" class="seg-btn" data-score-filter="missed" aria-pressed="false"${missed ? "" : " disabled"}>놓친 항목만 (${missed})</button>` +
+    `</span></div>`;
+  return `${filter}<table class="iv-score"><tbody>${body}</tbody></table>`;
+}
+
+// 항목 아래 "내가 한 말" — 따옴표로 묶은 학생 발화, 또는 질문 수 같은 한 줄 메모.
+function saidHtml(ev) {
+  if (!ev || (!ev.quotes?.length && !ev.note)) return "";
+  const quotes = (ev.quotes || []).map((q) => `<q>${esc(q)}</q>`).join(" ");
+  return `<div class="iv-item-said"><span class="iv-said-label">내가 한 말</span> ${quotes}${ev.note ? `${quotes ? " · " : ""}${esc(ev.note)}` : ""}</div>`;
+}
+
+// 영역별 걸린 시간 (timing.js phaseTimes). 막대 길이는 합계에 대한 비율.
+export function timingHtml(t) {
+  if (!t || !t.total) return "";
+  const parts = phaseParts(t);
+  const bar = parts
+    .map(([n, s], i) => `<span class="part s${i}" style="flex:${Math.max(s, 1)}" title="${esc(n)} ${esc(fmtDuration(s))}"></span>`)
+    .join("");
+  const legend = parts.map(([n, s], i) => `<span class="lg"><i class="dot s${i}"></i>${esc(n)} <b>${esc(fmtDuration(s))}</b></span>`).join("");
+  return (
+    `<div class="iv-time"><div class="iv-time-head"><b>영역별 걸린 시간</b><span class="hint">합계 ${esc(fmtDuration(t.total))} · 환자 답을 기다린 시간 제외</span></div>` +
+    `<div class="iv-time-bar">${bar}</div><div class="iv-time-legend">${legend}</div></div>`
+  );
 }
 
 // 복습 — 점수가 깎인 병력청취 항목을 공부 탭의 같은 주제 가이드로 잇는다.
@@ -100,13 +131,16 @@ export function againHtml(topic, canAgain) {
 
 /**
  * 결과 창 본문. nextHtml 은 againHtml 이나 mockNextHtml 의 결과, records 는 비교할 지난 기록(비교 기능이 꺼졌으면 null).
+ * timing 은 영역별 걸린 시간(timing.js phaseTimes), evidence 는 항목별 학생 발화(evidence.js itemEvidence). 없으면 그 칸을 그리지 않는다.
  * 항목별 근거는 점수 표에 합치고, 채점문에는 잘한 점·개선점·조정 항목만 남긴다.
  * 항목 줄을 못 읽었거나 점수 표가 없으면(예전 형식) 채점문을 그대로 보여 준다.
  */
-export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy }) {
+export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy, timing = null, evidence = null }) {
   const total = typeof record.total === "number" ? `${record.total} / 100` : "";
   const items = scored ? parseEvalItems(mdText) : [];
-  const narrative = items.length >= 2 ? stripEvalItems(mdText) : mdText;
+  // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
+  const body = timing ? stripTimingLine(mdText) : mdText;
+  const narrative = items.length >= 2 ? stripEvalItems(body) : body;
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
@@ -118,7 +152,8 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
-        ${scoreTableHtml(scored, items)}
+        ${timingHtml(timing)}
+        ${scoreTableHtml(scored, items, evidence)}
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
       </div>`;
