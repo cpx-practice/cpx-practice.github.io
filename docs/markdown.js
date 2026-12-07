@@ -34,7 +34,10 @@ export function renderMarkdown(md) {
   const flushList = () => {
     if (list) {
       const items = list.items.map((i) => `<li>${inline(i)}</li>`).join("");
-      html.push(`<${list.tag}>${items}</${list.tag}>`);
+      // 번호 목록이 글머리표·빈 줄로 끊겨 여러 <ol> 로 나뉘면 모두 1. 부터 다시 셌다(채점 상세의 "4. [redflag]" 등).
+      // 원문 번호를 start 로 넘겨 끊긴 뒤에도 원래 번호가 보이게 한다.
+      const start = list.start > 1 ? ` start="${list.start}"` : "";
+      html.push(`<${list.tag}${start}>${items}</${list.tag}>`);
       list = null;
     }
   };
@@ -93,14 +96,14 @@ export function renderMarkdown(md) {
       continue;
     }
 
-    const numbered = line.match(/^\s*\d+\.\s+(.*)$/);
+    const numbered = line.match(/^\s*(\d+)\.\s+(.*)$/);
     if (numbered) {
       flushPara();
       if (!list || list.tag !== "ol") {
         flushList();
-        list = { tag: "ol", items: [] };
+        list = { tag: "ol", items: [], start: Number(numbered[1]) };
       }
-      list.items.push(numbered[1]);
+      list.items.push(numbered[2]);
       continue;
     }
 
