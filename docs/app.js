@@ -237,6 +237,8 @@ function activateView(viewName, { push = true } = {}) {
   // 분석은 기록 화면 안의 전환이라 위 탭에서는 "기록"을 켜 둔다.
   const tabFor = viewName === "analysis" ? document.querySelector('.subtab[data-view="records"]') : btn;
   tabFor.classList.add("active");
+  // 게임은 위쪽 오른편 "게임" 버튼으로 여는 화면이라 그 버튼에 켜짐 표시를 한다.
+  document.querySelector(".sister-link")?.classList.toggle("active", viewName === "game");
   for (const [name, el] of Object.entries(views)) {
     el.classList.toggle("hidden", name !== viewName);
   }
@@ -255,8 +257,8 @@ document.querySelectorAll(".subtab").forEach((btn) => {
   btn.addEventListener("click", () => activateView(btn.dataset.view));
 });
 
-// 위쪽 바의 MedMantle 링크 — 로그인해 있으면 페이지를 떠나지 않고 게임 탭을 연다.
-// 로그인 전(대시보드가 안 보일 때)에는 예전처럼 /medmantle/ 로 간다 (메드맨틀은 구글 계정만으로도 할 수 있다).
+// 위쪽 오른편 "게임" 버튼 — 로그인해 있으면 페이지를 떠나지 않고 게임 화면(안에 MedMantle 탭)을 연다.
+// 로그인 전(대시보드가 안 보일 때)에는 링크대로 /medmantle/ 로 간다 (메드맨틀은 구글 계정만으로도 할 수 있다).
 document.querySelector(".sister-link")?.addEventListener("click", (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // 새 탭으로 열기는 그대로 둔다
   if (dashboardSection.classList.contains("hidden")) return;
@@ -599,7 +601,7 @@ function openViewFromHash() {
   const name = location.hash.replace(/^#/, "");
   if (!name || !views[name]) return;
   const btn = document.querySelector(`.subtab[data-view="${name}"]`);
-  const viaSettings = name === "pair" || name === "report"; // 설정 화면의 바로가기로만 들어가는 탭
+  const viaSettings = name === "pair" || name === "report" || name === "game"; // 설정 바로가기·위쪽 게임 버튼으로만 들어가는 탭
   if (!btn || !btn.isConnected || (btn.classList.contains("hidden") && !viaSettings)) {
     history.replaceState(null, "", location.pathname);
     return;
