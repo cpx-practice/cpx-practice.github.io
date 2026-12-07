@@ -2090,7 +2090,8 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
 
 /* ===== 게임 화면 (game.js) — 들어가면 창 전체가 게임으로 넘어간 것처럼 ===== */
 /* 위쪽 바: 평소 오른편(이름·설정·로그아웃·게임 버튼)을 숨기고 "‹ CPXpert" + 게임 탭 + 밝기 버튼만 남긴다. 아래 줄 탭도 숨긴다. */
-.game-nav, .brand-back { display: none; }
+/* .topbar nav { display: flex } 보다 세게 써야 평소 화면에서 게임 탭 줄이 숨는다 (2026-12-07 홈에 MedMantle 탭이 보이던 것) */
+.topbar nav.game-nav, .brand-back { display: none; }
 body.game-mode #navAuthed,
 body.game-mode .sister-link,
 body.game-mode #dashboardSection > .subnav { display: none !important; }
