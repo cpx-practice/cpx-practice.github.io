@@ -48,6 +48,9 @@ import {
   orderBy,
   onSnapshot,
   serverTimestamp,
+  getDocs,
+  limit,
+  getCountFromServer,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 import { renderAnalytics } from "./analytics.js";
@@ -199,7 +202,26 @@ function startInterviewOn(topicName) {
 }
 
 // 홈 — 사이트를 열면 처음 보는 요약 화면 (home.js).
-const gameTab = initGameTab($("viewGame"), $("gameNav"));
+// 게임 랭킹 저장소 — gameRanks/{게임}/scores/{uid}. 규칙은 firestore.rules 의 gameRanks, 화면은 gameRank.js.
+// 순위 목록은 best 한 칸 정렬만 써서(복합 색인 없이) 받고, 같은 점수끼리 먼저 낸 순서는 gameRank.js 가 맞춘다.
+const rankCol = (game) => collection(db, "gameRanks", game, "scores");
+const gameTab = initGameTab($("viewGame"), $("gameNav"), {
+  uid: () => auth.currentUser?.uid || null,
+  nick: () => profile?.nickname || auth.currentUser?.displayName || "",
+  async getMine(game) {
+    const snap = await getDoc(doc(rankCol(game), auth.currentUser.uid));
+    return snap.exists() ? snap.data() : null;
+  },
+  save: (game, { nick, best, coins }) => setDoc(doc(rankCol(game), auth.currentUser.uid), { nick, best, coins, at: serverTimestamp() }),
+  async top(game, n) {
+    const snap = await getDocs(query(rankCol(game), orderBy("best", "desc"), limit(n)));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  },
+  async countAbove(game, best) {
+    const snap = await getCountFromServer(query(rankCol(game), where("best", ">", best)));
+    return snap.data().count;
+  },
+});
 
 const homeTab = initHomeTab({
   getRecords: () => currentRows,

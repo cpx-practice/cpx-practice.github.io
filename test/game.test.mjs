@@ -33,3 +33,40 @@ test("서비스 워커가 게임 페이지(/games/, /medmantle/)를 홈 저장�
   assert.match(sw, /startsWith\("\/games\/"\)\) return;/);
   assert.match(sw, /startsWith\("\/medmantle\/"\)\) return;/);
 });
+
+import { validScore, sortRows, nickOf, MAX_SCORE } from "../docs/gameRank.js";
+
+test("랭킹: 게임이 보낸 점수 검사 (정수·범위·동전 < 점수)", () => {
+  assert.deepEqual(validScore("crossing", { score: 57, coins: 4 }), { score: 57, coins: 4 });
+  assert.deepEqual(validScore("crossing", { score: 3 }), { score: 3, coins: 0 });
+  for (const bad of [{ score: 0, coins: 0 }, { score: 2.5, coins: 0 }, { score: "57", coins: 0 }, { score: 2001, coins: 0 }, { score: 5, coins: 5 }, { score: 5, coins: -1 }, null]) {
+    assert.equal(validScore("crossing", bad), null, JSON.stringify(bad));
+  }
+  assert.equal(validScore("없는게임", { score: 5, coins: 0 }), null);
+});
+
+test("랭킹: 점수 높은 순, 같으면 먼저 낸 사람이 위", () => {
+  const t = (n) => ({ toMillis: () => n });
+  const rows = sortRows([
+    { uid: "a", best: 10, at: t(300) },
+    { uid: "b", best: 30, at: t(500) },
+    { uid: "c", best: 10, at: t(100) },
+    { uid: "d", best: 10, at: null }, // 막 저장해 서버 시각이 아직 없는 것은 뒤로
+  ]);
+  assert.deepEqual(rows.map((r) => r.uid), ["b", "c", "a", "d"]);
+});
+
+test("랭킹: 이름은 12자까지, 없으면 익명", () => {
+  assert.equal(nickOf("", "  ", "상혁"), "상혁");
+  assert.equal(nickOf("가".repeat(20)), "가".repeat(12));
+  assert.equal(nickOf(null, undefined), "익명");
+});
+
+test("랭킹: 랭킹 게임은 firestore.rules 와 gameRank.js 에 같은 점수 상한이 있다", () => {
+  const rules = readFileSync(fileURLToPath(new URL("../firestore.rules", import.meta.url)), "utf8");
+  const m = rules.match(/function gameRankMax\(\) \{ return (\{[^}]*\}); \}/);
+  assert.ok(m, "firestore.rules 에 gameRankMax 가 없음");
+  const ruleMax = JSON.parse(m[1].replace(/'/g, '"'));
+  assert.deepEqual(ruleMax, MAX_SCORE);
+  for (const g of GAMES.filter((g) => g.rank)) assert.ok(MAX_SCORE[g.id], `${g.id} 상한 없음`);
+});

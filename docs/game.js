@@ -8,7 +8,10 @@
 //   name    : 탭에 보이는 이름
 //   src     : 같은 사이트 안 주소. 같은 origin 이어야 로그인·밝기가 이어지고 아래 embedCss 를 넣을 수 있다
 //   embedCss: (선택) 탭 안에서만 숨길 것 — 게임 쪽 위쪽 바의 CPXpert 링크·밝기 버튼처럼 바깥과 겹치는 것
+//   rank    : (선택) true 면 게임이 보낸 점수로 로그인 계정별 랭킹을 남긴다 (gameRank.js, firestore.rules 의 gameRanks)
 //   fill    : (선택) true 면 iframe 을 내용 높이가 아니라 화면 남은 높이에 맞춘다 — 화면 전체를 쓰는 캔버스 게임용
+import { initGameRank } from "./gameRank.js";
+
 export const GAMES = [
   {
     id: "medmantle",
@@ -24,12 +27,13 @@ export const GAMES = [
   {
     // 3D 길 건너기 게임(2026-12-07 추가). 파일 하나짜리이고 three.js r128 을 cdnjs 에서 받는다.
     // 화면 전체(100%)를 쓰고 스크롤·터치를 막는 게임이라 fill 로 띄운다. 최고점은 이 기기 localStorage crossing_best.
-    // 한 판이 끝나면 부모에 postMessage({type:"game-score", game:"crossing", score, coins}) 를 보내지만 아직 랭킹은 없다.
+    // 한 판이 끝나면 부모에 postMessage({type:"game-score", game:"crossing", score, coins}) 를 보내고, 그걸로 랭킹을 남긴다.
     id: "crossing",
     name: "길 건너 친구들",
     title: "길 건너 친구들 (3D 길 건너기)",
     src: "/games/crossing/",
     fill: true,
+    rank: true,
   },
 ];
 
@@ -47,12 +51,13 @@ export function pickGame(saved, games = GAMES) {
   return games.find((g) => g.id === saved) || games[0];
 }
 
-// host: 게임 화면(#viewGame), nav: 위쪽 바의 게임 탭 자리(#gameNav)
-export function initGameTab(host, nav) {
+// host: 게임 화면(#viewGame), nav: 위쪽 바의 게임 탭 자리(#gameNav), rankStore: 랭킹 저장소(gameRank.js 참고, 없으면 랭킹 없음)
+export function initGameTab(host, nav, rankStore) {
   const frames = new Map(); // id → iframe (처음 고를 때만 만든다)
   const slot = host.querySelector(".game-slot");
   const loadingMsg = host.querySelector(".game-loading");
   const openLink = host.querySelector(".game-open");
+  const rank = rankStore ? initGameRank(host, rankStore) : null;
   let current;
   try { current = pickGame(localStorage.getItem(PICK_KEY)); } catch { current = GAMES[0]; }
 
@@ -138,9 +143,23 @@ export function initGameTab(host, nav) {
     loadingMsg.classList.toggle("hidden", !frame.classList.contains("loading"));
     openLink.href = game.src;
     openLink.textContent = `${game.name} 새 창으로 열기`;
+    rank?.show(game);
     fit(frame);
     if (game.fill && !frame.classList.contains("loading")) focusGame(frame);
   }
+
+  // 게임이 한 판 끝날 때 보내는 점수. 우리가 띄운 그 게임 iframe 에서 온 것만 받는다(출처 확인).
+  window.addEventListener("message", (e) => {
+    const d = e.data;
+    if (!rank || !d || d.type !== "game-score") return;
+    for (const [id, f] of frames) {
+      if (e.source === f.contentWindow && d.game === id) return rank.score(f._game, d);
+    }
+  });
+  host.addEventListener("grank-close", () => {
+    const f = frames.get(current.id);
+    if (f && current.fill) focusGame(f);
+  });
 
   // 창 크기가 바뀌면(폰 회전·주소창 접힘) 화면을 채우는 게임 높이를 다시 맞춘다.
   const refit = () => { for (const f of frames.values()) if (f._game?.fill) fill(f); };
