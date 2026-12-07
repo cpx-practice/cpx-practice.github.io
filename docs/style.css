@@ -2051,7 +2051,7 @@ input[type="checkbox"].toggle:checked { background: var(--accent); }
   display: inline-flex; align-items: center; gap: 6px;
 }
 .sister-link b { font-weight: inherit; }
-.sister-mark { width: 16px; height: 16px; flex: none; }
+.sister-mark { width: 16px; height: 16px; flex: none; color: var(--text); } /* 메드맨틀 쪽 CPXpert 마크처럼 글자색(검정) 사각형 */
 .sister-link:hover { color: var(--accent-hover); border-color: var(--accent); }
 #navAuthed.hidden + .sister-link { margin-left: auto; }
 @media (max-width: 420px) {
