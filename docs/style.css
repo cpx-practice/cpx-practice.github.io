@@ -2213,3 +2213,7 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 
 /* 기록 탭 상세 — 결과 창과 같은 카드를 모달 안에 그린다(evalView.js recordCardHtml). */
 #paneEval .iv-eval-card { border: none; box-shadow: none; padding: 0; margin: 0; }
+
+/* 시험 모드 — 대화 칸에 방금 오간 말 하나만 (interview.js hideOlderMessages). 평가 뒤 .iv-exam 이 빠지면 다 보인다. */
+.iv-chat.iv-exam .iv-old { display: none; }
+.iv-mode-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; background: var(--accent, #0b7c86); color: #fff; }

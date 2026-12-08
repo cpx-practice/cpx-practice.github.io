@@ -282,6 +282,31 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     startPanel.classList.add("hidden");
     chatPanel.classList.add("hidden");
   }
+  // ---------------- 시험 모드 ----------------
+  // 2026-12-08 사용자 요청: 실제 시험처럼 지난 대화를 돌아볼 수 없게, 대화 칸에는 방금 오간 말 하나만 남긴다.
+  // 연습 모드(기본)는 지금처럼 전부 보인다. 평가가 끝나면 시험 모드여도 전체 대화를 다시 보여 준다.
+  // 지난 말은 지우지 않고 .iv-old 로 가린다(style.css) — 평가·기록에 쓰는 history 는 그대로다.
+  const MODE_KEY = "cpx-iv-mode";
+  const modeSelect = $("ivMode");
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    if (saved && modeSelect && [...modeSelect.options].some((o) => o.value === saved)) modeSelect.value = saved;
+  } catch {}
+  modeSelect?.addEventListener("change", () => {
+    try {
+      localStorage.setItem(MODE_KEY, modeSelect.value);
+    } catch {}
+  });
+  const examMode = () => chatLog.classList.contains("iv-exam");
+  function hideOlderMessages() {
+    if (!examMode()) return;
+    chatLog.querySelectorAll(":scope > .iv-msg:not(.iv-typing), :scope > .iv-topicbar").forEach((el) => el.classList.add("iv-old"));
+  }
+  function revealAllMessages() {
+    chatLog.classList.remove("iv-exam");
+    scrollToBottom();
+  }
+
   // ---------------- 면담 타이머 ----------------
   // 실제 시험처럼 남은 시간을 보여 준다. 시간이 다 돼도 면담을 끊지는 않고 안내만 한다.
   const TIMER_KEY = "cpx-iv-timer";
@@ -540,6 +565,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   function addBubble(role, text) {
     finishTyping?.(); // 앞 말풍선이 아직 나오는 중이면 마저 다 보여 준다
+    hideOlderMessages(); // 시험 모드 — 새 말이 오면 지난 말은 가린다
     const row = document.createElement("div");
     if (role === "__walkout") {
       row.className = "iv-msg iv-note iv-walkout";
@@ -724,6 +750,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     $("ivResultBody").scrollTop = 0;
     evalDone = true;
     stopTimer();
+    revealAllMessages(); // 시험 모드도 평가가 끝나면 전체 대화를 돌아볼 수 있다
     resultReopen.classList.remove("hidden");
     openResult();
   }
@@ -1182,6 +1209,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       ivInput.value = ""; // 이전 면담의 남은 글자가 첫 메시지에 섞이지 않게
       setWalkedOut(false);
       chatLog.innerHTML = "";
+      chatLog.classList.toggle("iv-exam", modeSelect?.value === "exam");
       // 관리자에게만 이번 면담이 어느 모델로 도는지 보여 준다 (점검 결과를 어느 경로의 것으로 읽을지 헷갈리지 않게).
       // 모델 원래 이름(@cf/google/gemma-4-26b-a4b-it 등)은 길어서 짧은 이름으로 작게 붙인다.
       const shortModel = (m) => {
@@ -1192,7 +1220,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         return t.split("/").pop();
       };
       chatTitle.innerHTML =
-        "면담 중" + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
+        "면담 중" + (examMode() ? ` <span class="iv-mode-chip">시험 모드</span>` : "") + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
       showDoor(data.door);
       addTopicBar();
       ivStatus.textContent = "";
