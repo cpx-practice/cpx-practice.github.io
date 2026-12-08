@@ -473,6 +473,8 @@ html:has(.backdrop:not(.hidden)), body:has(.backdrop:not(.hidden)) { overflow: h
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .theme-toggle:hover { color: var(--text); }
+.theme-toast { position: fixed; z-index: 300; padding: 4px 10px; border-radius: 6px; background: var(--text); color: var(--panel); font-size: 0.8rem; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.theme-toast.show { opacity: 1; }
 
 /* ---------- 검색 · 필터 · 정렬 ---------- */
 .filters {
@@ -2125,9 +2127,17 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .gtab { font: inherit; font-weight: 700; font-size: 0.95rem; background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .gtab:hover { color: var(--text); }
 .gtab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.gtab-short { display: none; }
 @media (max-width: 420px) {
   body.game-mode .topbar nav.game-nav { margin-left: 8px; padding-left: 8px; }
   .gtab { padding: 6px 7px; }
+}
+/* 폰: 게임 탭 줄을 위쪽 바 아래 한 줄로 내려 네 개가 다 보이게 한다. 짧은 이름을 쓰고, 그래도 넘치면 옆으로 밀린다. */
+@media (max-width: 640px) {
+  body.game-mode .topbar { flex-wrap: wrap; row-gap: 6px; }
+  body.game-mode .topbar nav.game-nav { order: 3; flex: 1 0 100%; margin: 0; padding: 0; border-left: 0; justify-content: space-around; }
+  body.game-mode .gtab-full { display: none; }
+  body.game-mode .gtab-short { display: inline; }
 }
 .game-loading { margin: 12px 0; }
 .game-frame { display: block; width: 100%; height: 70vh; border: 0; }
@@ -2162,6 +2172,7 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-item-said { margin-top: 3px; font-size: 0.78rem; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
 .iv-item-said q { quotes: "“" "”"; color: var(--text); }
 .iv-item-said q + q { margin-left: 4px; }
+.iv-said-short { display: block; margin-top: 1px; font-size: 0.72rem; color: var(--muted); }
 .iv-said-label { display: inline-block; margin-right: 2px; padding: 0 5px; border-radius: 4px; font-size: 0.7rem; color: var(--muted); background: var(--inset); }
 .iv-time { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .iv-time-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; font-size: 0.86rem; }
@@ -2174,3 +2185,6 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-time-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); }
 .iv-time-legend b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .iv-time-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+
+/* 기록 탭 상세 — 결과 창과 같은 카드를 모달 안에 그린다(evalView.js recordCardHtml). */
+#paneEval .iv-eval-card { border: none; box-shadow: none; padding: 0; margin: 0; }

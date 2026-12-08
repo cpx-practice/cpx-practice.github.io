@@ -163,7 +163,7 @@
 
       <!-- ===== 홈 ===== -->
       <div id="viewHome">
-        <div id="homeBody"></div>
+        <div id="homeBody"><p class="boot-msg" role="status">불러오는 중…</p></div>
       </div>
 
       <!-- ===== 게임 (메드맨틀) ===== -->
@@ -525,6 +525,17 @@
                 <div class="sl-desc" id="setWho"></div>
               </div>
               <button class="btn ghost small" id="btnLogout2" type="button">로그아웃</button>
+            </li>
+            <li>
+              <div>
+                <div class="sl-title">화면 밝기</div>
+                <div class="sl-desc">자동은 기기 설정을 따릅니다. 위쪽 밝기 버튼으로도 바꿀 수 있습니다.</div>
+              </div>
+              <span class="seg" role="group" aria-label="화면 밝기">
+                <button type="button" class="seg-btn" data-theme-set="auto" aria-pressed="false">자동</button>
+                <button type="button" class="seg-btn" data-theme-set="light" aria-pressed="false">밝게</button>
+                <button type="button" class="seg-btn" data-theme-set="dark" aria-pressed="false">어둡게</button>
+              </span>
             </li>
             <li>
               <div>

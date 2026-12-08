@@ -59,6 +59,22 @@ export function buildTranscript(history) {
 }
 
 /**
+ * buildTranscript 로 저장한 전사를 다시 [{role, text}] 로 — 기록 탭에서 "내가 한 말"을 다시 찾을 때 쓴다.
+ * "의사:" 로 시작하는 문단은 학생, 나머지(환자:·진찰:)는 환자 쪽 답으로 본다.
+ */
+export function parseTranscript(script) {
+  const out = [];
+  for (const block of String(script || "").split(/\n{2,}/)) {
+    const t = block.trim();
+    if (!t) continue;
+    const m = t.match(/^의사:\s*([\s\S]*)$/);
+    if (m) out.push({ role: "user", text: m[1].trim() });
+    else out.push({ role: "assistant", text: t.replace(/^(환자|진찰):\s*/, "") });
+  }
+  return out;
+}
+
+/**
  * 저장할 두 문서. createdAt 은 호출하는 쪽이 서버 시각(serverTimestamp)을 넘긴다 — 규칙이 서버 시각만 받는다.
  * chunk 는 긴 글을 조각내는 함수(image.js chunkText).
  */

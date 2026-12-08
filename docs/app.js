@@ -55,7 +55,9 @@ import {
 
 import { renderAnalytics } from "./analytics.js";
 import { initAdminUsage } from "./adminUsage.js";
-import { initInterviewTab } from "./interview.js";
+import { initInterviewTab, redFlagQuestions } from "./interview.js";
+import { recordCardHtml } from "./evalView.js";
+import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
 import { initGameTab } from "./game.js";
@@ -339,12 +341,36 @@ function applyTheme(next) {
   const label = { auto: "자동", light: "밝게", dark: "어둡게" }[next];
   // 글리프(◐☀☾)는 폰트마다 크기·모양이 달라 반쪽 점처럼 보였다 → SVG 로 그린다.
   btnTheme.innerHTML = THEME_ICONS[next];
-  btnTheme.title = `화면: ${label} (눌러서 전환)`;
+  btnTheme.title = `화면 밝기: ${label} (눌러서 전환)`;
+  btnTheme.setAttribute("aria-label", `화면 밝기: ${label}. 눌러서 전환`);
+  // 설정 화면의 "화면 밝기" 고르기도 같은 상태를 보인다.
+  document.querySelectorAll("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === next)));
+  return label;
+}
+// 아이콘만으로는 지금 어느 상태인지 알기 어려웠다(2026-12-08 UX 평가) — 바꿀 때 버튼 아래에 잠깐 이름을 띄운다.
+let themeToastTimer = null;
+function sayTheme(label) {
+  let t = $("themeToast");
+  if (!t) {
+    t = document.createElement("span");
+    t.id = "themeToast";
+    t.className = "theme-toast";
+    t.setAttribute("role", "status");
+    document.body.appendChild(t);
+  }
+  const r = btnTheme.getBoundingClientRect();
+  t.style.top = `${Math.round(r.bottom + 6)}px`;
+  t.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+  t.textContent = `화면: ${label}`;
+  t.classList.add("show");
+  clearTimeout(themeToastTimer);
+  themeToastTimer = setTimeout(() => t.classList.remove("show"), 1400);
 }
 btnTheme.addEventListener("click", () => {
   const order = ["auto", "light", "dark"];
-  applyTheme(order[(order.indexOf(currentTheme()) + 1) % order.length]);
+  sayTheme(applyTheme(order[(order.indexOf(currentTheme()) + 1) % order.length]));
 });
+document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.themeSet)));
 applyTheme(currentTheme());
 
 
@@ -572,6 +598,8 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   authSection.classList.add("hidden");
+  // 프로필·설정을 읽는 몇 초 동안 빈 화면이 보였다(2026-12-08 UX 평가) — 대시보드가 뜰 때까지 "불러오는 중"을 보인다.
+  bootMsg?.classList.remove("hidden");
   navAuthed.classList.remove("hidden");
   whoName.textContent = user.displayName || user.email;
   $("setWho").textContent = user.displayName ? `${user.displayName} · ${user.email}` : user.email || "";
@@ -981,15 +1009,37 @@ async function openDetail(r) {
   currentBody = body;
 
   const evalText = joinChunks(body.evaluationChunks, body.evaluationText);
-  $("paneEval").innerHTML = evalText
-    ? renderMarkdown(tabulateEvaluation(evalText))
-    : '<p class="muted">(채점 결과 원문이 저장되지 않은 기록입니다)</p>';
-
   const script = trimTranscript(joinChunks(body.transcriptChunks, body.transcript));
+  // 항목 표시(marks)가 있는 기록은 결과 창과 같은 카드로(점수표·놓친 항목만·걸린 시간·내가 한 말). 옛 기록은 채점 원문 그대로.
+  let card = null;
+  if (evalText) {
+    try {
+      const redFlagQs = script ? await redFlagQuestions(r.topic) : [];
+      if (token !== detailToken) return;
+      card = recordCardHtml({ r, evalText, talk: script ? parseTranscript(script) : null, redFlagQs });
+    } catch (err) {
+      console.warn("기록 카드 그리기 실패 — 원문으로 보여 줍니다", err);
+    }
+  }
+  $("paneEval").innerHTML = card
+    ? card
+    : evalText
+      ? renderMarkdown(tabulateEvaluation(evalText))
+      : '<p class="muted">(채점 결과 원문이 저장되지 않은 기록입니다)</p>';
+
   $("paneScript").textContent = script
     ? script + (body.transcriptTruncated ? "\n\n— 앞부분이 길어 잘렸습니다 —" : "")
     : "(문진 전사가 저장되지 않은 기록입니다)";
 }
+
+// 기록 카드의 "전체 / 놓친 항목만" — 결과 창(interview.js)과 같은 동작.
+$("paneEval").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-score-filter]");
+  if (!btn) return;
+  const card = btn.closest(".iv-eval-card");
+  card?.querySelector(".iv-score")?.classList.toggle("only-missed", btn.dataset.scoreFilter === "missed");
+  card?.querySelectorAll("[data-score-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+});
 
 function closeDetail() {
   backdrop.classList.add("hidden");
