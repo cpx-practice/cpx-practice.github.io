@@ -27,6 +27,17 @@ export function vitalsText(v) {
   return parts.join(" · ");
 }
 
+/** 접었을 때 둘째 줄 — 단위 없이 짧게 ("혈압 150/90 · 맥박 88 · 호흡 18 · 체온 36.8℃"). */
+export function vitalsShort(v) {
+  if (!v) return "";
+  const parts = [];
+  if (v.sbp != null && v.dbp != null) parts.push(`혈압 ${v.sbp}/${v.dbp}`);
+  if (v.hr != null) parts.push(`맥박 ${v.hr}`);
+  if (v.rr != null) parts.push(`호흡 ${v.rr}`);
+  if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
+  return parts.join(" · ");
+}
+
 /** 지시문 본문(접는 상자 안) HTML. door 가 없으면 빈 문자열 — 예전 워커 응답이면 지시문 칸을 숨긴다. */
 export function doorBodyHtml(d) {
   if (!d) return "";

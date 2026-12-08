@@ -392,9 +392,10 @@
               <button class="btn ghost small" id="btnEndInterview">나가기</button>
             </div>
           </div>
-          <!-- 지시문: 진료실 안에서 보는 환자 정보. 시간은 면담 시작부터 흐른다. 접어도 한 줄 요약은 남는다 (doorView.js) -->
+          <!-- 지시문: 진료실 안에서 보는 환자 정보. 시간은 면담 시작부터 흐른다. 넓은 화면은 대화 옆 고정 카드,
+               좁은 화면은 대화 위에 두고 접어도 요약·활력징후 줄이 남는다 (doorView.js, 2026-12-08 사용자 요청) -->
           <details class="iv-door hidden" id="ivDoor" open>
-            <summary><b>지시문</b><span class="iv-door-sum" id="ivDoorSum"></span></summary>
+            <summary><b>지시문</b><span class="iv-door-sum" id="ivDoorSum"></span><span class="iv-door-vit" id="ivDoorVit"></span></summary>
             <div class="iv-door-body" id="ivDoorBody"></div>
           </details>
           <div class="iv-chat" id="ivChatLog"></div>

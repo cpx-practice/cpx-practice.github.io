@@ -43,3 +43,9 @@ test("나쁜 소식: 경과·전할 결과, 가족이 들으면 면담 대상", 
   assert.match(h, /전할 결과<\/dt><dd>재수술 필요/);
   assert.doesNotMatch(h, /활력징후/);
 });
+
+test("접었을 때 활력징후 줄은 짧게, 값이 없으면 빈 문자열", async () => {
+  const { vitalsShort } = await import("../docs/doorView.js");
+  assert.equal(vitalsShort({ sbp: 150, dbp: 90, hr: 88, rr: 18, temp: 36.8 }), "혈압 150/90 · 맥박 88 · 호흡 18 · 체온 36.8℃");
+  assert.equal(vitalsShort(undefined), "");
+});
