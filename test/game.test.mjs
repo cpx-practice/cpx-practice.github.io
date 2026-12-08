@@ -24,6 +24,8 @@ test("사이트 저장소에 들어 있는 게임은 index.html 이 있다 (메�
 
 test("저장해 둔 게임이 없거나 지워졌으면 첫 게임", () => {
   assert.equal(pickGame("crossing").id, "crossing");
+  assert.equal(pickGame("2048").id, "2048");
+  assert.equal(pickGame("tetris").id, "tetris");
   assert.equal(pickGame("없는게임").id, GAMES[0].id);
   assert.equal(pickGame(null).id, GAMES[0].id);
 });
@@ -34,7 +36,7 @@ test("서비스 워커가 게임 페이지(/games/, /medmantle/)를 홈 저장�
   assert.match(sw, /startsWith\("\/medmantle\/"\)\) return;/);
 });
 
-import { validScore, sortRows, nickOf, MAX_SCORE } from "../docs/gameRank.js";
+import { validScore, sortRows, nickOf, MAX_SCORE, RANK_GAMES, tileMin, MAX_TILE } from "../docs/gameRank.js";
 
 test("랭킹: 게임이 보낸 점수 검사 (정수·범위·동전 < 점수)", () => {
   assert.deepEqual(validScore("crossing", { score: 57, coins: 4 }), { score: 57, coins: 4 });
@@ -69,4 +71,40 @@ test("랭킹: 랭킹 게임은 firestore.rules 와 gameRank.js 에 같은 점수
   const ruleMax = JSON.parse(m[1].replace(/'/g, '"'));
   assert.deepEqual(ruleMax, MAX_SCORE);
   for (const g of GAMES.filter((g) => g.rank)) assert.ok(MAX_SCORE[g.id], `${g.id} 상한 없음`);
+  const ex = rules.match(/function gameRankExtra\(\) \{ return (\{[^}]*\}); \}/);
+  assert.ok(ex, "firestore.rules 에 gameRankExtra 가 없음");
+  assert.deepEqual(JSON.parse(ex[1].replace(/'/g, '"')), Object.fromEntries(Object.entries(RANK_GAMES).map(([id, g]) => [id, g.extra])));
+  const tm = rules.match(/function gameTileMin\(\) \{ return (\{[^}]*\}); \}/);
+  assert.ok(tm, "firestore.rules 에 gameTileMin 이 없음");
+  const want = {};
+  for (let t = 4; t <= MAX_TILE; t *= 2) want[t] = tileMin(t);
+  assert.deepEqual(JSON.parse(tm[1].replace(/'/g, '"')), want);
+});
+
+test("랭킹: 2048 — 4의 배수, 타일은 2의 거듭제곱, 타일에 맞는 최소 점수 이상", () => {
+  assert.deepEqual(validScore("2048", { score: 20480, maxTile: 2048, won: true, over: true }), { score: 20480, tile: 2048 });
+  assert.deepEqual(validScore("2048", { score: 4, maxTile: 4 }), { score: 4, tile: 4 });
+  // 모두 4 로 나와 합친 가장 적은 점수: 8 = 4+4 → 8점, 2048 → 9×2048
+  assert.deepEqual(validScore("2048", { score: 8, maxTile: 8 }), { score: 8, tile: 8 });
+  assert.deepEqual(validScore("2048", { score: 18432, maxTile: 2048 }), { score: 18432, tile: 2048 });
+  for (const bad of [
+    { score: 20482, maxTile: 2048 }, // 4의 배수 아님
+    { score: 18428, maxTile: 2048 }, // 2048 타일에 비해 너무 적음
+    { score: 400, maxTile: 100 }, // 2의 거듭제곱 아님
+    { score: 400, maxTile: 2 }, // 점수가 있으면 4 이상 타일이 있다
+    { score: 400 }, // 타일 없음
+    { score: 1000004, maxTile: 65536 }, // 상한 초과
+    { score: 999996, maxTile: 131072 }, // 타일 상한 초과
+  ]) {
+    assert.equal(validScore("2048", bad), null, JSON.stringify(bad));
+  }
+});
+
+test("랭킹: 테트리스 — 1점 단위 허용, 줄 × 100 이상, 상한", () => {
+  assert.deepEqual(validScore("tetris", { score: 1501, level: 3, lines: 21 }), null); // 21줄이면 적어도 2100점
+  assert.deepEqual(validScore("tetris", { score: 2101, level: 3, lines: 21 }), { score: 2101, lines: 21 });
+  assert.deepEqual(validScore("tetris", { score: 37, level: 1, lines: 0 }), { score: 37, lines: 0 });
+  for (const bad of [{ score: 37 }, { score: 37, lines: -1 }, { score: 37, lines: 0.5 }, { score: 2000001, lines: 0 }]) {
+    assert.equal(validScore("tetris", bad), null, JSON.stringify(bad));
+  }
 });

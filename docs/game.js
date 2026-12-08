@@ -35,6 +35,26 @@ export const GAMES = [
     fill: true,
     rank: true,
   },
+  {
+    // 테트리스(2026-12-08 추가, 사용자 업로드 파일 그대로). 혼자 하기와 온라인 1:1 대결(PeerJS 공용 서버, 방 접두어 cpxpert-).
+    // 혼자 하기 게임 오버 때만 postMessage({type:"game-score", game:"tetris", score, level, lines}) 를 보낸다. 대결은 점수 없음.
+    id: "tetris",
+    name: "테트리스",
+    title: "테트리스 (혼자 하기·온라인 대결)",
+    src: "/games/tetris/",
+    fill: true,
+    rank: true,
+  },
+  {
+    // 2048(2026-12-08 추가, 사용자 업로드 파일 그대로). 판이 끝나거나 점수 있는 판을 새 게임으로 접을 때
+    // postMessage({type:"game-score", game:"2048", score, maxTile, won, over}) 를 한 번 보낸다.
+    id: "2048",
+    name: "2048",
+    title: "2048 숫자 합치기",
+    src: "/games/2048/",
+    fill: true,
+    rank: true,
+  },
 ];
 
 const PICK_KEY = "cpx-game";
@@ -126,6 +146,11 @@ export function initGameTab(host, nav, rankStore) {
       const on = b.dataset.game === game.id;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
+      // 폰에선 탭 줄이 옆으로 넘친다(게임 4개부터). 고른 탭이 가려져 있으면 보이게 옆으로 민다.
+      if (on) {
+        const t = b.getBoundingClientRect(), n = nav.getBoundingClientRect();
+        if (t.left < n.left || t.right > n.right) nav.scrollLeft += t.left - n.left - 8;
+      }
     });
     let frame = frames.get(game.id);
     if (!frame) {

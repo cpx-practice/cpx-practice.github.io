@@ -306,19 +306,30 @@ service cloud.firestore {
     // =====================================================================
     // 게임 화면 랭킹 (2026-12-07, 길 건너 친구들부터) — docs/gameRank.js
     // 계정마다 최고점 1건. 점수는 브라우저가 계산하니 친구끼리 쓰는 정도의 방어만 한다:
-    // 정수·범위(게임별 상한), 동전 < 점수, 시각은 서버 시각, 점수가 오를 때만 고칠 수 있고, 고친 뒤 5초 안에는 다시 못 고친다.
+    // 정수·범위(게임별 상한), 게임별 보조값 한 칸 검사, 시각은 서버 시각, 점수가 오를 때만 고칠 수 있고, 고친 뒤 5초 안에는 다시 못 고친다.
+    //   길 건너 친구들: coins(동전) < 점수
+    //   2048(2026-12-08): 점수는 4의 배수, tile(가장 큰 타일)은 4~65536 의 2의 거듭제곱, 점수 >= 그 타일 최소 점수 (n-2)×2^n
+    //   테트리스(2026-12-08): lines(지운 줄) >= 0, 점수 >= 줄 × 100 (4의 배수 검사는 하지 않음 — 내리기 점수가 1점 단위)
     // 메드맨틀처럼 CPX 승인 여부와 상관없이 로그인만 하면 쓸 수 있다. 지우기는 관리자(콘솔)만.
-    // 게임을 더하면 아래 상한 표와 docs/gameRank.js 의 MAX_SCORE 를 같이 늘린다.
+    // 게임을 더하면 아래 상한·보조값 표와 docs/gameRank.js 의 RANK_GAMES 를 같이 늘린다(테스트가 둘을 맞춰 본다).
     // =====================================================================
-    function gameRankMax() { return { 'crossing': 2000 }; }
+    function gameRankMax() { return { 'crossing': 2000, '2048': 1000000, 'tetris': 2000000 }; }
+    function gameRankExtra() { return { 'crossing': 'coins', '2048': 'tile', 'tetris': 'lines' }; }
+    function gameTileMin() { return { '4': 0, '8': 8, '16': 32, '32': 96, '64': 256, '128': 640, '256': 1536, '512': 3584, '1024': 8192, '2048': 18432, '4096': 40960, '8192': 90112, '16384': 196608, '32768': 425984, '65536': 917504 }; }
+    function gameRankExtraOk(game, d) {
+      return (game != 'crossing' || (d.coins is int && d.coins >= 0 && d.coins < d.best))
+        && (game != '2048' || (d.best % 4 == 0 && d.tile is int && string(d.tile) in gameTileMin()
+            && d.best >= gameTileMin()[string(d.tile)]))
+        && (game != 'tetris' || (d.lines is int && d.lines >= 0 && d.best >= d.lines * 100));
+    }
     function gameRankOk(game) {
       let d = request.resource.data;
       return game in gameRankMax()
-        && d.keys().hasOnly(['nick', 'best', 'coins', 'at'])
-        && d.keys().hasAll(['nick', 'best', 'coins', 'at'])
+        && d.keys().hasOnly(['nick', 'best', 'at', gameRankExtra()[game]])
+        && d.keys().hasAll(['nick', 'best', 'at', gameRankExtra()[game]])
         && d.nick is string && d.nick.size() >= 1 && d.nick.size() <= 20
         && d.best is int && d.best >= 1 && d.best <= gameRankMax()[game]
-        && d.coins is int && d.coins >= 0 && d.coins < d.best
+        && gameRankExtraOk(game, d)
         && d.at == request.time;
     }
     match /gameRanks/{game}/scores/{uid} {
