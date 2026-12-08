@@ -885,6 +885,10 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // 워커가 평가 턴에 보내 준 보정 결과 {record, changes}. 학생 본인 키로 직접 부를 때는 없어서 이 화면이 직접 보정한다.
   let lastServerAudit = null;
+  // 워커가 환자 답마다 붙여 주는 서명과 그 원문 — 다음 요청에 함께 돌려줘야 워커가 그 줄을 믿는다(위조한 환자 줄 차단, 2026-12-08).
+  let lastReplySig = null;
+  // 학생이 막 "평가"를 보냈는가 — 본인 키 채점은 낮은 온도로 불러 같은 면담이면 점수가 덜 흔들리게 한다(워커와 같은 0.2).
+  const isEvalTurn = () => /^\s*평가\s*$/.test(history[history.length - 1]?.text || "");
   // 제공자별 어댑터 — 모두 (model) => 환자/채점 응답 텍스트.
   const callers = {
     async free() {
@@ -892,9 +896,15 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       const data = await postJson(
         endpoint + "/interview/ai/chat",
         user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {},
-        { sessionId: aiSessionId, messages: history.map(({ role, text }) => ({ role, text })) }
+        {
+          sessionId: aiSessionId,
+          messages: history.map(({ role, text, raw, sig }) =>
+            role === "assistant" && sig ? { role, text, sig, ...(raw !== text ? { raw } : {}) } : { role, text }
+          ),
+        }
       );
       if (!data?.reply) throw emptyResponse();
+      lastReplySig = data.sig ? { raw: data.reply, sig: data.sig } : null;
       // 평가 턴이면 워커가 같은 보정 규칙(scoring.js 사본)으로 마크·점수를 맞춰 함께 보낸다 — 화면 버전에 따라 점수가 갈리지 않게.
       lastServerAudit = data.audit || null;
       return data.reply;
@@ -907,7 +917,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: history.map((h) => ({ role: h.role === "user" ? "user" : "model", parts: [{ text: h.text }] })),
           safetySettings,
-          generationConfig: { temperature: 0.8, maxOutputTokens: MAX_OUTPUT_TOKENS },
+          generationConfig: { temperature: isEvalTurn() ? 0.2 : 0.8, maxOutputTokens: MAX_OUTPUT_TOKENS },
         }
       );
       const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
@@ -1216,7 +1226,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       if (!isEvalCue && !examStarted) reply = stripMetaNotes(reply) || reply;
       hideTyping();
       ivStatus.textContent = "";
-      history.push({ role: "assistant", text: reply, at: Date.now() });
+      const signed = lastReplySig;
+      lastReplySig = null;
+      history.push({ role: "assistant", text: reply, at: Date.now(), ...(signed ? signed : {}) });
 
       let record = extractRecord(reply);
       const serverAudit = lastServerAudit;
