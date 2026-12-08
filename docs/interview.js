@@ -1220,7 +1220,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       if (scenarioSelect) scenarioSelect.value = "";
       // 관리자 점검용 — 카드 내용 점검처럼 모델과 무관한 확인은 Gemini 로 돌려 학생 몫의 Workers AI 한도를 아낀다.
       // 연기 규칙(프롬프트) 확인은 학생이 쓰는 기본 경로로 해야 하므로 기본값은 그대로 둔다. 이 선택은 바꿀 때까지 유지된다.
-      if (adminOn && backendSelect && backendSelect.value === "gemini") payload.forceGemini = true;
+      if ((adminOn || testerOn) && backendSelect && backendSelect.value === "gemini") payload.forceGemini = true;
       const data = isFree()
         ? await callWorker("/interview/ai/start", payload, { withAuth: true })
         : await callWorker("/interview/start", payload);
@@ -1470,14 +1470,34 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 관리자 점검용 칸은 숨기는 데 그치지 않고 학생 계정에서는 문서에서 떼낸다 (관리자 탭과 같은 방식).
   // 다시 붙일 수 있게 원래 자리(다음 형제)를 기억해 둔다.
   const adminFields = [scenarioWrap, backendWrap].filter(Boolean).map((el) => ({ el, parent: el.parentElement, next: el.nextSibling }));
-  function placeAdminFields(on) {
+  // backendOn — AI 칸만 따로: 관리자뿐 아니라 서버가 정한 시험용 계정(워커 AI_TESTER_UIDS)에도 붙인다(2026-12-08 사용자 결정).
+  function placeAdminFields(on, backendOn = on) {
     // 뒤의 칸부터 붙인다 — 앞 칸의 기준(다음 형제)이 뒤 칸이라, 그 칸이 먼저 문서에 있어야 한다.
     for (const f of [...adminFields].reverse()) {
-      if (on && !f.el.isConnected) f.parent.insertBefore(f.el, f.next);
-      else if (!on && f.el.isConnected) f.el.remove();
+      const want = f.el === backendWrap ? backendOn : on;
+      if (want && !f.el.isConnected) f.parent.insertBefore(f.el, f.next);
+      else if (!want && f.el.isConnected) f.el.remove();
     }
   }
   placeAdminFields(false);
+  // 시험용 계정인지는 서버가 정한다(/interview/ai/status 의 mine.canPickBackend). 화면에 보이는 것은 편의일 뿐이고,
+  // 운영자 Gemini 로 바꾸는 요청(forceGemini)도 서버가 같은 목록으로 다시 확인한다.
+  let testerOn = false;
+  async function checkTester() {
+    testerOn = false;
+    if (!adminOn && auth.currentUser) {
+      try {
+        const st = await callWorker("/interview/ai/status", undefined, { withAuth: true });
+        testerOn = !!st?.mine?.canPickBackend;
+      } catch {
+        /* 확인이 안 되면 학생과 같게 둔다 */
+      }
+    }
+    if (adminOn) return;
+    placeAdminFields(false, testerOn);
+    backendWrap?.classList.toggle("hidden", !testerOn);
+    if (!testerOn && backendSelect) backendSelect.value = "";
+  }
   async function loadScenarios() {
     if (!scenarioWrap || !scenarioSelect) return;
     const myReq = ++scenarioReq; // 주제를 빠르게 바꾸면 늦게 온 이전 응답이 새 목록에 섞이지 않게 한다
@@ -1527,6 +1547,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       backendWrap?.classList.toggle("hidden", !adminOn);
       if (!adminOn && backendSelect) backendSelect.value = "";
       loadScenarios();
+      if (!adminOn) checkTester();
     },
   };
 }
