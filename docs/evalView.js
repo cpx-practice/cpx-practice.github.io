@@ -2,9 +2,10 @@
 // 버튼 동작(data-again·data-study·data-mock-*)은 interview.js 가 결과 창에 이벤트를 걸어 처리한다.
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
 import { findReason, parseEvalItems, stripEvalItems } from "./export.js";
-import { fatalReason, missedRequired, compareWithPrevious, weakItems } from "./scoring.js";
+import { fatalReason, missedRequired, compareWithPrevious, weakItems, scoreRecord } from "./scoring.js";
 import { matchTopic } from "./topics.js";
-import { phaseParts, fmtDuration, stripTimingLine } from "./timing.js";
+import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
+import { itemEvidence } from "./evidence.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
@@ -24,7 +25,7 @@ export function scoreTableHtml(scored, items = [], evidence = null) {
       const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null)}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
@@ -39,10 +40,15 @@ export function scoreTableHtml(scored, items = [], evidence = null) {
 }
 
 // 항목 아래 "내가 한 말" — 따옴표로 묶은 학생 발화, 또는 질문 수 같은 한 줄 메모.
-function saidHtml(ev) {
+// 발화는 낱말로 찾은 "관련된 말"이라 채점에서 인정됐다는 뜻이 아니다. X·△ 줄에서 "내가 한 말"만 붙어 있으면
+// "말했는데 왜 X?"로 읽혀(2026-12-08 UX 평가) 그 줄에는 "관련해 한 말"과 기준에 못 미쳤다는 한 줄을 붙인다.
+export function saidHtml(ev, mark = "O") {
   if (!ev || (!ev.quotes?.length && !ev.note)) return "";
   const quotes = (ev.quotes || []).map((q) => `<q>${esc(q)}</q>`).join(" ");
-  return `<div class="iv-item-said"><span class="iv-said-label">내가 한 말</span> ${quotes}${ev.note ? `${quotes ? " · " : ""}${esc(ev.note)}` : ""}</div>`;
+  const short = mark === "X" || mark === "△";
+  const label = short ? "관련해 한 말" : "내가 한 말";
+  const tail = short && ev.quotes?.length ? `<span class="iv-said-short">${mark === "X" ? "채점 기준에는 못 미쳤습니다" : "일부만 인정됐습니다"}</span>` : "";
+  return `<div class="iv-item-said"><span class="iv-said-label">${label}</span> ${quotes}${ev.note ? `${quotes ? " · " : ""}${esc(ev.note)}` : ""}${tail}</div>`;
 }
 
 // 영역별 걸린 시간 (timing.js phaseTimes). 막대 길이는 합계에 대한 비율.
@@ -129,6 +135,22 @@ export function againHtml(topic, canAgain) {
         </div>`;
 }
 
+const FATAL_PREFIX = "미흡 사유:";
+const MISSED_PREFIX = "빠지거나 어긋난 필수 검사:";
+const startsWith = (l, p) => l.trim().replace(/^\*\*|\*\*$/g, "").startsWith(p);
+/** 채점문에서 prefix 로 시작하는 줄의 나머지. 없으면 "". */
+function leadLine(md, prefix) {
+  const line = String(md || "").split("\n").find((l) => startsWith(l, prefix));
+  return line ? line.trim().replace(/^\*\*|\*\*$/g, "").slice(prefix.length).trim() : "";
+}
+function dropLeadLines(md, prefixes) {
+  return String(md || "")
+    .split("\n")
+    .filter((l) => !prefixes.some((p) => startsWith(l, p)))
+    .join("\n")
+    .replace(/^\n+/, "");
+}
+
 /**
  * 결과 창 본문. nextHtml 은 againHtml 이나 mockNextHtml 의 결과, records 는 비교할 지난 기록(비교 기능이 꺼졌으면 null).
  * timing 은 영역별 걸린 시간(timing.js phaseTimes), evidence 는 항목별 학생 발화(evidence.js itemEvidence). 없으면 그 칸을 그리지 않는다.
@@ -140,15 +162,20 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const items = scored ? parseEvalItems(mdText) : [];
   // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
   const body = timing ? stripTimingLine(mdText) : mdText;
-  const narrative = items.length >= 2 ? stripEvalItems(body) : body;
+  // "미흡 사유:"·"빠지거나 어긋난 필수 검사:" 줄은 채점문 맨 앞에도 붙어 있어(기록 탭용) 위의 상자와 두 번 나왔다 — 상자로만 보인다.
+  // 기록 탭에서 다시 열 때는 record 에 이 값이 없으니 채점문 줄에서 꺼내 상자를 그린다.
+  const fatalText = record.fatal ? fatalReason(record) : leadLine(body, FATAL_PREFIX);
+  const missedText = missedRequired(record) || leadLine(body, MISSED_PREFIX);
+  const trimmed = dropLeadLines(body, [FATAL_PREFIX, MISSED_PREFIX]);
+  const narrative = items.length >= 2 ? stripEvalItems(trimmed) : trimmed;
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
           <span class="grade">${esc(record.grade || "채점 완료")}</span>
           <span class="score">${esc(total)}</span>
         </div>
-        ${record.fatal ? `<div class="iv-eval-fatal">미흡 사유: ${esc(fatalReason(record))}</div>` : ""}
-        ${missedRequired(record) ? `<div class="iv-eval-missed">빠지거나 어긋난 필수 검사: ${esc(missedRequired(record))}</div>` : ""}
+        ${fatalText ? `<div class="iv-eval-fatal">${FATAL_PREFIX} ${esc(fatalText)}</div>` : ""}
+        ${missedText ? `<div class="iv-eval-missed">${MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
@@ -157,4 +184,28 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
       </div>`;
+}
+
+/**
+ * 기록 탭에서 다시 연 기록 — 결과 창과 같은 카드(점수표·놓친 항목만·걸린 시간·내가 한 말)로 그린다.
+ * r 은 records 문서(marks·totalScore·grade·topic), evalText·talk 은 recordDetails 의 채점 원문과 전사를 되살린 대화.
+ * marks 가 없는 옛 기록이면 null — 부르는 쪽이 예전처럼 채점 원문을 보여 준다.
+ */
+export function recordCardHtml({ r, evalText, talk = null, redFlagQs = [] }) {
+  if (!r || !r.marks) return null;
+  const scored = scoreRecord({ topic: r.topic, marks: r.marks });
+  if (!scored) return null;
+  const record = { total: typeof r.totalScore === "number" ? r.totalScore : scored.total, grade: r.grade || scored.grade };
+  const evidence = talk && talk.length ? itemEvidence(talk, { redFlagQs, badNews: String(r.topic || "").trim() === "나쁜 소식 전하기" }) : null;
+  return evalCardHtml({
+    record,
+    mdText: String(evalText || ""),
+    topic: r.topic || "",
+    scored,
+    nextHtml: "",
+    records: null,
+    canStudy: false,
+    timing: parseTimingLine(evalText),
+    evidence,
+  });
 }

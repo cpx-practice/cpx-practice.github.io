@@ -97,3 +97,36 @@ export function stripTimingLine(md) {
     .join("\n")
     .replace(/^\n+/, "");
 }
+
+/** "6분 42초" → 402. 못 읽으면 null. */
+function parseDuration(t) {
+  const m = String(t || "").match(/^\s*(?:(\d+)\s*분)?\s*(?:(\d+)\s*초)?\s*$/);
+  if (!m || (m[1] == null && m[2] == null)) return null;
+  return Number(m[1] || 0) * 60 + Number(m[2] || 0);
+}
+
+/**
+ * 채점문의 "걸린 시간:" 줄을 다시 phaseTimes 모양으로 — 기록 탭에서 다시 열 때 막대를 그리려고.
+ * 줄이 없거나 못 읽으면 null.
+ */
+export function parseTimingLine(md) {
+  const line = String(md || "").split("\n").map((l) => l.trim()).find((l) => l.startsWith(TIME_LINE_PREFIX));
+  if (!line) return null;
+  const body = line.slice(TIME_LINE_PREFIX.length).replace(/\(합계[^)]*\)\s*$/, "").trim();
+  const got = {};
+  for (const part of body.split(/\s+·\s+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = part.match(/^(병력청취|신체진찰|마무리|문진·마무리)\s+(.+)$/);
+    if (!m) continue;
+    const sec = parseDuration(m[2]);
+    if (sec == null) return null;
+    got[m[1]] = sec;
+  }
+  if ("문진·마무리" in got) {
+    const history = got["문진·마무리"];
+    return history ? { history, pe: 0, close: 0, hasPE: false, total: history } : null;
+  }
+  if (!("병력청취" in got)) return null;
+  const t = { history: got["병력청취"], pe: got["신체진찰"] || 0, close: got["마무리"] || 0, hasPE: true };
+  t.total = t.history + t.pe + t.close;
+  return t.total ? t : null;
+}

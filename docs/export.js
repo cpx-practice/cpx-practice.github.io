@@ -65,6 +65,18 @@ export function trimTranscript(script) {
 const MARK_WORD = { O: "O", "△": "△", X: "X", N: "해당없음", 해당없음: "해당없음" };
 // 근거는 모델이 "(근거)" 로도, "| 근거" · "— 근거" · "- 근거" · ": 근거" 로도 쓴다 (실제로 형식이 바뀐 적이 있다).
 // 앞의 것은 3번, 뒤의 것은 4번 그룹이다. 읽을 때는 commentOf 로 둘 중 있는 쪽을 쓴다.
+// "1. 도입 (O): 근거" 처럼 표시를 괄호로 이름 뒤에 붙인 형식(나쁜 소식 채점문에서 나왔다, 2026-12-04) — "도입: O — 근거"로 바꿔 같은 규칙으로 읽는다.
+const PAREN_MARK_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[(（]\s*(O|△|X|N)\s*[)）]\s*[:：]\s*(.*)$/;
+// "- intro: △ \"성함…\"라고 물었으나 …" 처럼 표시 뒤에 구분 기호 없이 근거가 바로 오는 형식(2026-12-07 나쁜 소식).
+const SPACE_MARK_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[:：]\s*(O|△|X|N)\s+(?!→|->)(\S.*)$/;
+const normItemLine = (line) => {
+  if (ITEM_LINE.test(line)) return line;
+  const m = PAREN_MARK_LINE.exec(line) || SPACE_MARK_LINE.exec(line);
+  return m ? `${m[1]}: ${m[2]} — ${m[3]}` : line;
+};
+// "1. 도입 (5점)", "2. [hpi] A. 준비와 인식 확인 + B. 소식 전달 (20점)" — 항목 줄 위에 붙는 배점 제목.
+const SCORE_HEAD = /^\s*(?:\d+[.)]\s*)?.{1,60}?[(（]\s*\d+\s*점\s*[)）]\s*$/;
+const itemLines = (md) => String(md || "").split("\n").map(normItemLine);
 const ITEM_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[:：]\s*\**\s*(O|△|X|N|해당없음)\**(?![A-Za-z가-힣])\s*(?:[(（](.*)[)）]|[|｜/／—–:：-]\s*(.*))?\s*$/;
 // 근거 전체가 따옴표 하나로 감싸진 경우("…")에만 바깥 따옴표를 벗긴다. 안쪽에 따옴표가 섞인 근거(생각: "독감", …)는 그대로 둔다.
 const commentOf = (m) => {
@@ -75,6 +87,11 @@ const commentOf = (m) => {
 const PE_KEYS = new Set(["consent", "vitals", "pe1", "pe2"]);
 
 function lookupItem(label) {
+  // "[hpi] A. 준비와 인식 확인 + B. 소식 전달" — 나쁜 소식 채점표는 대괄호 키로 공통 칸을 가리킨다.
+  const keyed = /^\s*\[([a-z0-9]+)\]/.exec(label) || /^\s*([a-z0-9]+)\s*$/.exec(label);
+  if (keyed) {
+    for (const sec of SECTIONS) for (const [key, name, pts] of sec.items) if (key === keyed[1]) return { key, pts, label: name };
+  }
   // Gemini 는 항목 키를 괄호로 덧붙인다 ("도입(intro): O / …") — 보여 줄 이름에서는 뗀다.
   const clean = label.replace(/[(（]\s*\d+\s*점\s*[)）]/g, "").replace(/[(（]\s*[A-Za-z][A-Za-z0-9]*\s*[)）]/g, "").replace(/\*+/g, "").trim();
   const norm = (t) => t.replace(/\s+/g, "");
@@ -91,7 +108,7 @@ function lookupItem(label) {
 const cell = (t) => String(t || "").replace(/\|/g, "／").replace(/\s+/g, " ").trim();
 
 export function tabulateEvaluation(md) {
-  const lines = String(md || "").split("\n");
+  const lines = itemLines(md);
   const out = [];
   for (let i = 0; i < lines.length; ) {
     const run = [];
@@ -150,7 +167,7 @@ export function applyMarkChanges(md, changes) {
 // 채점문의 항목 줄에서 [{label, mark, comment}] 를 뽑는다. 점수 표(scoring.js 가 계산)에 근거를 합칠 때 쓴다.
 export function parseEvalItems(md) {
   const out = [];
-  for (const line of String(md || "").split("\n")) {
+  for (const line of itemLines(md)) {
     const m = ITEM_LINE.exec(line);
     if (m) out.push({ label: lookupItem(m[1]).label, mark: m[2], comment: commentOf(m) });
   }
@@ -159,9 +176,16 @@ export function parseEvalItems(md) {
 
 // 항목 줄(2개 이상 이어진 것)과 "I. 병력청취" 같은 구역 제목을 걷어 낸다 — 표로 합친 뒤에 같은 내용이 또 나오지 않게.
 export function stripEvalItems(md) {
-  const lines = String(md || "").split("\n");
+  const lines = itemLines(md);
   const out = [];
+  // 항목 줄 사이에 "1. 도입 (5점)" 같은 배점 제목이 한 줄씩 끼어 있는 채점문(2026-12-07 나쁜 소식)은 이어진 줄이 2개가 안 된다.
+  // 항목 줄이 넉넉히(4개 이상) 있으면 표로 다 옮겨진 것이니, 떨어져 있는 항목 줄과 배점 제목도 함께 걷어 낸다.
+  const many = lines.filter((l) => ITEM_LINE.test(l)).length >= 4;
   for (let i = 0; i < lines.length; ) {
+    if (many && (ITEM_LINE.test(lines[i]) || SCORE_HEAD.test(lines[i]))) {
+      i += 1;
+      continue;
+    }
     let n = 0;
     while (i + n < lines.length && ITEM_LINE.test(lines[i + n])) n += 1;
     if (n >= 2) {

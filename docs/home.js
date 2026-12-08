@@ -136,7 +136,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     const part = (k, max) => {
       // 진찰이 없는 주제(나쁜 소식 전하기)의 진찰 만점은 실력이 아니라서 신체진찰 비율에서 뺀다.
       const v = lastN.filter((r) => typeof r[k] === "number" && !(k === "peScore" && hasNoPhysicalExam(r.topic)));
-      return v.length ? v.reduce((s, r) => s + r[k], 0) / (v.length * max) : null;
+      return v.length ? { ratio: v.reduce((s, r) => s + r[k], 0) / (v.length * max), n: v.length } : null;
     };
     // [영역 이름(조사 포함), 점수 비율]
     const parts = [
@@ -145,9 +145,11 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       ["환자-의사 관계(PPI)가", part("ppiScore", 20)],
     ].filter(([, v]) => v !== null);
     if (parts.length) {
-      const [label, v] = parts.sort((a, b) => a[1] - b[1])[0];
+      const [label, v] = parts.sort((a, b) => a[1].ratio - b[1].ratio)[0];
       const name = label.slice(0, -1);
-      todo.push(`<li>가장 약한 영역 <b>${esc(name)}</b> — 최근 10회 평균 득점 ${Math.round(v * 100)}%</li>`);
+      // 몇 번으로 낸 평균인지 보인다 — 진찰 없는 주제(나쁜 소식)를 빼면 10회 중 1회뿐일 때도 "최근 10회"로 보였다(2026-12-08 UX 평가).
+      const basis = v.n < lastN.length && name === "신체진찰" ? `진찰 있는 최근 ${v.n}회` : `최근 ${v.n}회`;
+      todo.push(`<li>가장 약한 영역 <b>${esc(name)}</b> — ${basis} 평균 득점 ${Math.round(v.ratio * 100)}%</li>`);
     }
     // 자주 깎이는 채점 항목 (항목별 표시를 저장하기 시작한 2026-11-24 이후 기록부터 센다)
     const wi = weakItems(rows)[0];

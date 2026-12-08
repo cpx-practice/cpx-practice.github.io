@@ -16,7 +16,7 @@
 
 import { doc, collection, setDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { TOPICS } from "./topics.js";
+import { TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { writeReport, reportErrorText } from "./reportId.js";
 import { escapeHtml as esc } from "./markdown.js";
@@ -97,7 +97,7 @@ export { transcriptReply } from "./evalRecord.js";
 // 주제 카드들의 Red flag 질문 — 채점 확인(auditMarks)이 학생이 이 주제의 위험 신호를 하나라도 물었는지 볼 때 쓴다.
 // 공부 자료(study/*.json)에 카드에서 뽑은 질문이 있다. 못 불러오면 그 확인만 건너뛴다.
 const redFlagCache = new Map();
-async function redFlagQuestions(topic) {
+export async function redFlagQuestions(topic) {
   const name = String(topic || "").trim();
   if (!name) return [];
   if (redFlagCache.has(name)) return redFlagCache.get(name);
@@ -142,11 +142,26 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   const startAlt = $("ivStartAlt"); // 무료 한도가 소진됐을 때 "내 키로 계속하기" 버튼을 담는 자리
 
   // 술기 카드(49-*)는 아직 웹 면담이 다루지 않는다. "나쁜 소식 전하기"(12)는 2026-12-03 부터 연다(워커가 같은 날 지원).
-  for (const t of TOPICS.filter((t) => !t.num.startsWith("49"))) {
-    const opt = document.createElement("option");
-    opt.value = t.name;
-    opt.textContent = t.name;
-    topicSelect.appendChild(opt);
+  // 56개를 가나다로 늘어놓으면 찾기 어려워 공부 탭과 같은 계통 묶음(optgroup)으로 보인다(2026-12-08 UX 평가). 묶음에 없는 주제는 "기타".
+  {
+    const avail = TOPICS.filter((t) => !t.num.startsWith("49"));
+    const used = new Set();
+    const groups = TOPIC_GROUPS.map(([g, names]) => [g, names.filter((n) => avail.some((t) => t.name === n))]);
+    groups.forEach(([, names]) => names.forEach((n) => used.add(n)));
+    const rest = avail.filter((t) => !used.has(t.name)).map((t) => t.name);
+    if (rest.length) groups.push(["기타", rest]);
+    for (const [g, names] of groups) {
+      if (!names.length) continue;
+      const og = document.createElement("optgroup");
+      og.label = g;
+      for (const n of names) {
+        const opt = document.createElement("option");
+        opt.value = n;
+        opt.textContent = n;
+        og.appendChild(opt);
+      }
+      topicSelect.appendChild(og);
+    }
   }
 
   const providerSelect = $("ivProvider");
@@ -1328,7 +1343,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     sendMessage(ivInput.value);
   });
   $("btnCuePE").addEventListener("click", () => sendMessage("진찰"));
-  $("btnCueEval").addEventListener("click", () => sendMessage("평가"));
+  // 평가는 면담을 끝낸다 — 폰에서는 바로 옆 진찰 버튼을 누르려다 잘못 누르기 쉬워 한 번 묻는다(2026-12-08 UX 평가).
+  // 직접 "평가"라고 입력한 경우는 뜻이 분명하니 묻지 않는다.
+  $("btnCueEval").addEventListener("click", () => {
+    if (!sending && systemPrompt && !confirm("평가를 받으면 이 면담이 끝나고 채점이 시작됩니다.\n지금 평가를 받을까요?")) return;
+    sendMessage("평가");
+  });
   $("btnEndInterview").addEventListener("click", () => {
     voice.stop();
     // 면담 중에는 화면이 면담 창으로 가득 차 있어서 이 버튼이 유일한 출구다. 진행 중이던 면담은 저장되지 않는다.

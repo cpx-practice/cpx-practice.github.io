@@ -2,7 +2,7 @@
 // 자료는 scripts/build-study.mjs 가 cpx-worker 의 카드와 채점표에서 미리 만든 docs/study/*.json 이다(면담 서버를 쓰지 않는다).
 import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
-import { matchTopic, normalizeTopic, TOPICS } from "./topics.js";
+import { matchTopic, normalizeTopic, TOPICS, TOPIC_GROUPS } from "./topics.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -234,20 +234,7 @@ function setHide(on) {
   }
 }
 
-// 주제 목록 화면의 계통 묶음. 공부 자료의 주제 이름(topics.js 의 이름)으로 묶는다.
-// 여기에 없는 주제는 맨 끝 "기타"로 간다 — 주제가 늘어도 화면에서 빠지지 않게.
-const TOPIC_GROUPS = [
-  ["심장·혈관", ["가슴통증", "고혈압", "두근거림", "실신", "이상지질혈증"]],
-  ["호흡", ["객혈", "기침", "호흡곤란", "콧물/코막힘"]],
-  ["소화기", ["구토", "복통", "소화불량", "배변 이상(변비)", "배변 이상(설사)", "토혈", "혈변", "황달"]],
-  ["신경", ["경련", "근력/감각 이상", "기억력 저하", "두통", "떨림/운동이상", "어지럼", "의식장애"]],
-  ["근골격·피부", ["관절통증/부기", "목통증/허리통증", "피부 발진"]],
-  ["신장·비뇨", ["배뇨 이상", "붉은색 소변", "소변량변화(다뇨증)", "소변량변화(핍뇨)"]],
-  ["전신·내분비", ["발열", "체중 감소", "체중 증가/비만", "피로", "쉽게 멍이 듦"]],
-  ["여성·임신", ["월경이상", "월경통", "질 분비물/질 출혈", "유방통", "유방덩이", "산전 진찰"]],
-  ["소아", ["성장 지연", "발달 지연", "예방접종"]],
-  ["정신·상담", ["기분 변화", "불안", "수면장애", "자살", "물질오남용", "음주 상담", "금연 상담", "가정폭력", "성폭력"]],
-];
+// 계통 묶음(TOPIC_GROUPS)은 면담 주제 고르기와 같이 쓰려고 topics.js 로 옮겼다.
 
 // 기록을 주제별로 모은다 — {횟수, 최고 점수}. 기록의 topic 은 모델이 적은 값이라 matchTopic 으로 맞춘다.
 function practiceByTopic(rows) {

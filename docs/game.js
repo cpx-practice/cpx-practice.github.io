@@ -30,6 +30,7 @@ export const GAMES = [
     // 한 판이 끝나면 부모에 postMessage({type:"game-score", game:"crossing", score, coins}) 를 보내고, 그걸로 랭킹을 남긴다.
     id: "crossing",
     name: "길 건너 친구들",
+    short: "길 건너",
     title: "길 건너 친구들 (3D 길 건너기)",
     src: "/games/crossing/",
     fill: true,
@@ -86,7 +87,16 @@ export function initGameTab(host, nav, rankStore) {
     b.type = "button";
     b.className = "gtab";
     b.dataset.game = g.id;
-    b.textContent = g.name;
+    // 폰에서는 짧은 이름을 보인다(style.css .gtab-short) — 긴 이름이 잘려 "길 건너 친구·"처럼 보였다(2026-12-08 UX 평가).
+    if (g.short) {
+      const full = document.createElement("span");
+      full.className = "gtab-full";
+      full.textContent = g.name;
+      const short = document.createElement("span");
+      short.className = "gtab-short";
+      short.textContent = g.short;
+      b.append(full, short);
+    } else b.textContent = g.name;
     b.title = g.title || g.name;
     b.addEventListener("click", () => show(g));
     nav.appendChild(b);
