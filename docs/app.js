@@ -51,10 +51,12 @@ import {
   getDocs,
   limit,
   getCountFromServer,
+  writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 import { renderAnalytics } from "./analytics.js";
 import { initAdminUsage } from "./adminUsage.js";
+import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./adminRecords.js";
 import { initInterviewTab, redFlagQuestions } from "./interview.js";
 import { recordCardHtml } from "./evalView.js";
 import { parseTranscript } from "./evalRecord.js";
@@ -1462,7 +1464,7 @@ function renderUsers(rows) {
             (approved && u.aiInterview !== false ? limitSelectHtml(u.uid) : "") +
             // 승인된 계정은 먼저 승인을 취소해야 한다 — 실수로 한 번에 지우지 않게 삭제는 취소된 뒤에만 보인다.
             (approved ? "" : ' <button class="btn ghost small js-user-del">삭제</button>')
-      }</td>
+      } <button class="btn ghost small js-rec-purge" title="이 계정의 CPX 기록을 백업 파일로 내려받은 뒤 모두 지웁니다">기록 모두 삭제</button></td>
     `;
     const btn = tr.querySelector(".js-approve");
     if (btn) btn.addEventListener("click", () => setApproved(u, !approved));
@@ -1472,6 +1474,7 @@ function renderUsers(rows) {
     if (ai) ai.addEventListener("click", () => setAiInterview(u, u.aiInterview === false));
     const del = tr.querySelector(".js-user-del");
     if (del) del.addEventListener("click", () => deleteUserAccount(u));
+    tr.querySelector(".js-rec-purge").addEventListener("click", (e) => purgeUserRecords(u, e.currentTarget));
     body.appendChild(tr);
   }
 }
@@ -1567,7 +1570,7 @@ async function setApproved(u, next) {
 
 // 승인이 취소된(또는 대기 중인) 계정을 목록에서 지운다. 지우는 것은 users/{uid} 문서(프로필·승인 상태·동의 설정)다.
 // 브라우저에서는 다른 사람의 로그인(Firebase Auth) 계정 자체를 지울 수 없고, 그 사람의 기록(records)은
-// 규칙상 본인만 지울 수 있어 남는다. 같은 계정으로 다시 로그인하면 loadProfile 이 빈 프로필을 새로 만들어
+// 여기서 지우지 않아 남는다(기록은 같은 줄의 "기록 모두 삭제"로 먼저 지운다). 같은 계정으로 다시 로그인하면 loadProfile 이 빈 프로필을 새로 만들어
 // 승인 대기로 돌아간다 — 완전히 막으려면 Firebase 콘솔에서 Authentication 사용자도 지워야 한다.
 async function deleteUserAccount(u) {
   if (u.uid === OWNER_UID || u.approved === true) return; // 관리자·승인된 계정은 지우지 않는다
@@ -1575,7 +1578,7 @@ async function deleteUserAccount(u) {
   if (
     !confirm(
       `${who} 계정을 목록에서 삭제할까요?\n\n` +
-        "프로필·승인 상태·동의 설정이 지워집니다. 이 계정이 남긴 기록은 그대로 남고, " +
+        "프로필·승인 상태·동의 설정이 지워집니다. 이 계정이 남긴 기록은 그대로 남고(먼저 \"기록 모두 삭제\"로 지울 수 있습니다), " +
         "같은 계정으로 다시 로그인하면 새 가입처럼 승인 대기로 나타납니다."
     )
   )
@@ -1584,6 +1587,64 @@ async function deleteUserAccount(u) {
     await deleteDoc(doc(db, "users", u.uid));
   } catch {
     alert("삭제하지 못했습니다.\n관리자 계정으로 로그인했는지, Firestore 규칙이 배포됐는지 확인해주세요.");
+  }
+}
+
+// 계정 하나의 CPX 기록을 모두 지운다(docs/adminRecords.js). 순서: 건수 확인 → 백업 파일 내려받기 → 건수를 직접 입력해 확인 → 삭제.
+// 다른 계정의 전사·채점 원문은 규칙상 관리자도 못 읽어서 백업에는 목록 값(날짜·주제·점수·메모)만 남는다.
+// 계정(로그인)·프로필·게임 랭킹·메드맨틀 기록은 건드리지 않는다.
+const FS = { getDocs, getDoc, query, collection, where, doc, writeBatch };
+async function purgeUserRecords(u, btn) {
+  const who = u.nickname || u.email || u.uid;
+  const own = u.uid === auth.currentUser?.uid;
+  btn.disabled = true;
+  try {
+    let rows;
+    try {
+      rows = await listUserRecords(FS, db, u.uid);
+    } catch {
+      alert("기록을 불러오지 못했습니다.\n관리자 계정으로 로그인했는지, Firestore 규칙이 배포됐는지 확인해주세요.");
+      return;
+    }
+    const n = rows.length;
+    if (!n) {
+      alert(`${who} 계정에는 지울 기록이 없습니다.`);
+      return;
+    }
+    if (
+      !confirm(
+        `${who} 계정의 CPX 기록 ${n}건을 모두 지웁니다.\n\n` +
+          "먼저 백업 파일(JSON)을 내려받습니다. " +
+          (own
+            ? "관리자 본인 계정이라 대화 전사·채점 원문까지 백업에 들어갑니다."
+            : "다른 계정의 대화 전사·채점 원문은 관리자도 읽을 수 없어 백업에 들어가지 않고, 날짜·주제·점수·메모만 남습니다.") +
+          "\n\n계정·프로필·게임 랭킹은 그대로 둡니다."
+      )
+    )
+      return;
+    const backup = await buildBackup(FS, db, u, rows, { withDetails: own });
+    const name = backupFileName(u);
+    downloadText(name, JSON.stringify(backup, null, 2), "application/json");
+    const typed = prompt(
+      `백업 파일(${name})이 저장됐는지 확인한 뒤, 지우려면 기록 건수 ${n} 을(를) 입력하세요.\n지운 기록은 되돌릴 수 없습니다.`
+    );
+    if (typed == null || typed.trim() !== String(n)) {
+      if (typed != null) alert("건수가 맞지 않아 지우지 않았습니다.");
+      return;
+    }
+    try {
+      const done = await purgeRecords(FS, db, rows.map((r) => r.id), (k, total) => {
+        btn.textContent = `지우는 중 ${k}/${total}`;
+      });
+      adminSaved.textContent = `${who} 계정의 기록 ${done}건을 지웠습니다`;
+      adminSaved.classList.remove("hidden");
+      setTimeout(() => adminSaved.classList.add("hidden"), 4000);
+    } catch (e) {
+      alert(`지우다가 멈췄습니다. ${e.deleted || 0}건을 지웠고 나머지는 남아 있습니다.\n다시 누르면 남은 기록을 이어서 지웁니다.`);
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "기록 모두 삭제";
   }
 }
 
