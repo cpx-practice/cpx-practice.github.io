@@ -2253,3 +2253,30 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 }
 .iv-choice button[aria-checked="true"] b, .iv-choice-chips button[aria-checked="true"] { color: var(--accent); }
 .iv-start-btn { width: 100%; max-width: 520px; padding: 13px 16px; font-size: 1rem; font-weight: 700; border-radius: 12px; }
+
+/* 넓은 화면 — 왼쪽은 고르는 칸, 오른쪽은 진행 안내 카드(오른쪽이 비어 보이지 않게). 좁은 화면은 안내 카드를 숨기고 위 한 줄 안내만. */
+.iv-setup-label small { font-weight: 500; margin-left: 4px; }
+.iv-start-guide { display: none; }
+@media (min-width: 900px) {
+  .iv-start-grid { display: grid; grid-template-columns: minmax(0, 520px) minmax(260px, 1fr); gap: 32px; align-items: start; }
+  .iv-start-main .iv-howto { display: none; }
+  .iv-start-main { padding-top: 6px; }
+  .iv-start-guide {
+    display: block; padding: 20px 22px; border: 1px solid var(--border); border-radius: 14px;
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  }
+  .iv-start-guide h3 { margin: 0 0 14px; font-size: 1rem; }
+  .iv-start-guide ol { list-style: none; counter-reset: ivstep; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .iv-start-guide li { counter-increment: ivstep; display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 2px; }
+  .iv-start-guide li::before {
+    content: counter(ivstep); grid-row: span 2; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 0.85rem; font-weight: 700; color: var(--on-accent, #fff); background: var(--accent);
+  }
+  .iv-start-guide li b { font-size: 0.95rem; }
+  .iv-start-guide li span { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+  .iv-start-guide kbd {
+    font: inherit; font-size: 0.8rem; font-weight: 600; padding: 1px 6px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--panel); color: var(--text);
+  }
+  .iv-start-tip { margin: 16px 0 0; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 0.85rem; color: var(--muted); }
+}
