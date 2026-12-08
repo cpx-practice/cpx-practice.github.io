@@ -353,3 +353,17 @@ test("Safety: 계획을 지금 받을 수 있는지 묻지 않으면 △, 물으
   assert.equal(run("공복 지질검사를 하겠습니다. 오늘 검사 받으실 수 있으세요? 6주 뒤에 다시 오세요."), "O");
   assert.equal(run("오늘 검사가 가능하신가요? 가슴이 아프면 바로 오세요."), "O");
 });
+
+// 2026-12-08 밤 AI 면담 점검: 실제 학생 말투가 동의·끝인사 정규식에 안 걸려 깎였다.
+test("진찰 전 동의: '봐도 될까요? 불편하면 말해 줘요'와 '배와 옆구리를 … 만져볼 텐데 괜찮으실까요?'는 O", () => {
+  const teen = consentOf([...base, "진찰", "팔에 상처를 좀 봐도 될까요? 불편하면 말해 줘요.", "(왼쪽 팔뚝 시진)"]);
+  assert.equal(teen.mark, "O");
+  const abd = consentOf([...base, "진찰", "이제 진찰을 하겠습니다. 배와 옆구리를 보고 만져볼 텐데 괜찮으실까요? 불편하면 말씀해 주세요."]);
+  assert.equal(abd.mark, "O");
+});
+
+test("끝인사: '오늘 와 줘서 고마워요. 수고했어요.'도 끝인사로 본다", () => {
+  const record = { topic: "자살", marks: allO() };
+  auditMarks(record, [u(base[0]), a("네."), u("오늘 와 줘서 고마워요. 수고했어요.")]);
+  assert.equal(record.marks.closing, "O");
+});
