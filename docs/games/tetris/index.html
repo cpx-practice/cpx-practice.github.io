@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>테트리스</title>
+<style>
+:root{--bg:#0f1220;--panel:#1a1f36;--line:#2a3150;--text:#e8ebff;--sub:#8a93bd;--accent:#6c8cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
+body{display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation}
+#app{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px}
+#game{display:flex;gap:10px;align-items:flex-start}
+.side{display:flex;flex-direction:column;gap:10px;width:96px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.box h3{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--sub);letter-spacing:.05em}
+.box .val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+canvas{display:block;margin:0 auto}
+#board{background:#0a0d1a;border:2px solid var(--line);border-radius:6px;margin:0}
+#opp{background:#0a0d1a;border-radius:4px}
+#oppBox{display:none}
+#wrap{position:relative}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(10,13,26,.86);border-radius:6px;text-align:center;padding:10px;overflow:auto}
+#overlay h1{margin:0;font-size:22px}
+#ovBody{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+#ovBody p{margin:0;color:var(--sub);font-size:12px;line-height:1.6}
+#ovBody .code{font-size:34px;font-weight:800;letter-spacing:.15em;color:var(--text)}
+#ovBody input{width:130px;padding:9px;font:inherit;font-size:22px;font-weight:700;text-align:center;letter-spacing:.15em;text-transform:uppercase;color:var(--text);background:#0a0d1a;border:1px solid var(--line);border-radius:10px;user-select:text;-webkit-user-select:text}
+button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;min-width:120px}
+#ovBody input.nick{width:150px;font-size:14px;letter-spacing:0;text-transform:none;padding:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:13px}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row button{min-width:58px;padding:6px 10px;font-size:12px}
+button:disabled{opacity:.4;cursor:default}
+button.alt{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+button:active{transform:scale(.96)}
+#pad{display:none;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:340px}
+#pad button{padding:14px 0;background:var(--panel);border:1px solid var(--line);font-size:18px;touch-action:none;min-width:0}
+#help{font-size:12px;color:var(--sub);text-align:center;line-height:1.7}
+@media (pointer:coarse){#pad{display:grid}#help{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="game">
+    <div class="side" id="leftSide">
+      <div class="box"><h3>점수</h3><div class="val" id="score">0</div></div>
+      <div class="box"><h3>레벨</h3><div class="val" id="level">1</div></div>
+      <div class="box"><h3>줄</h3><div class="val" id="lines">0</div></div>
+    </div>
+    <div id="wrap">
+      <canvas id="board"></canvas>
+      <div id="overlay"><h1 id="ovTitle"></h1><div id="ovBody"></div></div>
+    </div>
+    <div class="side" id="rightSide">
+      <div class="box"><h3>NEXT</h3><canvas id="next" width="80" height="60"></canvas></div>
+      <div class="box" id="bestBox"><h3>최고점</h3><div class="val" id="best">0</div></div>
+    </div>
+    <div class="box" id="oppBox"><h3 id="oppLabel">상대</h3><canvas id="opp"></canvas></div>
+  </div>
+  <div id="pad">
+    <button data-k="left">◀</button>
+    <button data-k="rot">⟳</button>
+    <button data-k="right">▶</button>
+    <button data-k="down">▼</button>
+  </div>
+  <div id="help">← → 이동 &nbsp; ↑ 회전 &nbsp; ↓ 빨리 내리기 &nbsp; Space 바로 떨어뜨리기</div>
+</div>
+<script>
+(()=>{
+const COLS=10,ROWS=20;
+let CELL=30,OC=18;
+const $=id=>document.getElementById(id);
+const board=$('board'),bx=board.getContext('2d');
+const nextC=$('next'),nx=nextC.getContext('2d');
+const oppC=$('opp'),ox=oppC.getContext('2d');
+
+let mode='solo'; // solo | versus
+
+function fit(){
+  const vw=innerWidth,vh=innerHeight;
+  const touch=matchMedia('(pointer:coarse)').matches;
+  const versus=mode==='versus';
+  const narrow=vw<640;
+  const hideLeft=versus&&narrow;
+  $('leftSide').style.display=hideLeft?'none':'';
+  $('bestBox').style.display=versus?'none':'';
+  $('oppBox').style.display=versus?'block':'none';
+  let fixed=16+6+96+10; // 패딩 + 보드 테두리 + 오른쪽 + 간격
+  if(!hideLeft)fixed+=96+10;
+  if(versus)fixed+=10+18; // 상대 박스 패딩
+  const factor=versus?1.6:1;
+  const availW=vw-fixed;
+  const availH=vh-16-(touch?70:40)-6;
+  CELL=Math.max(12,Math.min(34,Math.floor(Math.min(availW/(COLS*factor),availH/ROWS))));
+  OC=Math.max(8,Math.floor(CELL*0.6));
+  board.width=COLS*CELL;board.height=ROWS*CELL;
+  oppC.width=COLS*OC;oppC.height=ROWS*OC;
+  draw();
+}
+
+const SHAPES={
+  I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  O:[[1,1],[1,1]],
+  T:[[0,1,0],[1,1,1],[0,0,0]],
+  S:[[0,1,1],[1,1,0],[0,0,0]],
+  Z:[[1,1,0],[0,1,1],[0,0,0]],
+  J:[[1,0,0],[1,1,1],[0,0,0]],
+  L:[[0,0,1],[1,1,1],[0,0,0]]
+};
+const COLORS={I:'#38d6f5',O:'#f7d44a',T:'#b05cf0',S:'#4cd964',Z:'#f2524d',J:'#4a6cf0',L:'#f59a3a',G:'#7a8096'};
+const KEYS=Object.keys(SHAPES);
+const rotCW=m=>m[0].map((_,c)=>m.map(r=>r[c]).reverse());
+
+const KICK_JLSTZ={
+  '0>1':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  '1>2':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  '2>3':[[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  '3>0':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]]
+};
+const KICK_I={
+  '0>1':[[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+  '1>2':[[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+  '2>3':[[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+  '3>0':[[0,0],[1,0],[-2,0],[1,2],[-2,-1]]
+};
+
+// 시드 난수 (대결에서 두 사람이 같은 블록 순서를 받도록)
+function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
+let rand=Math.random;
+
+let grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+let cur=null,queue=[],score=0,level=1,lines=0,best=0,pend=0;
+let state='menu'; // menu, lobby, play, over
+let dropAcc=0,lockTimer=0,lockResets=0,last=0,clearing=null;
+try{best=+localStorage.getItem('tetris_best')||0}catch(e){}
+$('best').textContent=best;
+
+function newBag(){
+  const a=KEYS.slice();
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  return a;
+}
+function pull(){
+  if(queue.length<6)queue.push(...newBag());
+  return queue.shift();
+}
+function spawn(type){
+  const m=SHAPES[type].map(r=>r.slice());
+  cur={type,m,rot:0,x:Math.floor((COLS-m[0].length)/2),y:type==='I'?-1:0};
+  if(collide(cur.m,cur.x,cur.y)){cur.y--;if(collide(cur.m,cur.x,cur.y)){gameOver();return}}
+  dropAcc=0;lockTimer=0;lockResets=0;
+}
+function collide(m,x,y){
+  for(let r=0;r<m.length;r++)for(let c=0;c<m[r].length;c++){
+    if(!m[r][c])continue;
+    const X=x+c,Y=y+r;
+    if(X<0||X>=COLS||Y>=ROWS)return true;
+    if(Y>=0&&grid[Y][X])return true;
+  }
+  return false;
+}
+function reset(seed){
+  rand=seed?rng(seed):Math.random;
+  grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  queue=[];score=0;level=1;lines=0;clearing=null;pend=0;
+  updateHUD();
+  spawn(pull());
+}
+function updateHUD(){
+  $('score').textContent=score;$('level').textContent=level;$('lines').textContent=lines;$('best').textContent=best;
+}
+const gravity=()=>Math.max(60,1000-(level-1)*85);
+
+function move(dx){
+  if(collide(cur.m,cur.x+dx,cur.y))return false;
+  cur.x+=dx;touched();return true;
+}
+function touched(){
+  if(collide(cur.m,cur.x,cur.y+1)&&lockResets<15){lockTimer=0;lockResets++}
+}
+function rotate(){
+  if(cur.type==='O')return;
+  const nm=rotCW(cur.m);
+  const nr=(cur.rot+1)%4;
+  const kicks=(cur.type==='I'?KICK_I:KICK_JLSTZ)[cur.rot+'>'+nr];
+  for(const [kx,ky] of kicks){
+    if(!collide(nm,cur.x+kx,cur.y-ky)){
+      cur.m=nm;cur.rot=nr;cur.x+=kx;cur.y-=ky;touched();return true;
+    }
+  }
+  return false;
+}
+function softDrop(){
+  if(!collide(cur.m,cur.x,cur.y+1)){cur.y++;score+=1;dropAcc=0;updateHUD();return true}
+  return false;
+}
+function hardDrop(){
+  let y=cur.y;while(!collide(cur.m,cur.x,y+1))y++;
+  score+=(y-cur.y)*2;cur.y=y;lock();
+}
+function lock(){
+  for(let r=0;r<cur.m.length;r++)for(let c=0;c<cur.m[r].length;c++){
+    if(!cur.m[r][c])continue;
+    const y=cur.y+r,x=cur.x+c;
+    if(y<0){gameOver();return}
+    grid[y][x]=cur.type;
+  }
+  const full=[];
+  for(let r=0;r<ROWS;r++)if(grid[r].every(v=>v))full.push(r);
+  if(full.length){
+    clearing={rows:full,t:0};
+    cur=null;
+  }else{
+    updateHUD();
+    if(!applyGarbage())return;
+    spawn(pull());
+  }
+  sendState();
+}
+function finishClear(){
+  const n=clearing.rows.length;
+  grid=grid.filter((_,i)=>!clearing.rows.includes(i));
+  while(grid.length<ROWS)grid.unshift(Array(COLS).fill(null));
+  clearing=null;
+  score+=[0,100,300,500,800][n]*level;
+  lines+=n;
+  level=Math.floor(lines/10)+1;
+  if(mode==='solo'&&score>best){best=score;try{localStorage.setItem('tetris_best',best)}catch(e){}}
+  updateHUD();
+  if(mode==='versus'){
+    let send=[0,0,1,2,4][n];
+    const c=Math.min(pend,send);pend-=c;send-=c;
+    if(send>0)netSend({t:'atk',n:send});
+  }
+  spawn(pull());
+  sendState();
+}
+// 상대가 보낸 쓰레기 줄을 아래에서 올림. 위로 밀려 넘치면 패배.
+function applyGarbage(){
+  if(mode!=='versus'||pend<=0)return true;
+  const n=Math.min(pend,8);pend-=n;
+  for(let i=0;i<n;i++)if(grid[i].some(v=>v)){gameOver();return false}
+  grid.splice(0,n);
+  for(let i=0;i<n;i++){
+    const row=Array(COLS).fill('G');row[Math.floor(Math.random()*COLS)]=null;
+    grid.push(row);
+  }
+  return true;
+}
+
+// ---------- 화면(오버레이) ----------
+function ov(title,html){
+  $('ovTitle').textContent=title;$('ovBody').innerHTML=html;$('overlay').style.display='flex';
+}
+function hideOv(){$('overlay').style.display='none'}
+function showMenu(){
+  state='menu';
+  ov('테트리스',
+   '<p>← → 이동 · ↑ 회전<br>↓ 빨리 내리기 · Space 바로 떨어뜨리기</p>'+
+   '<button data-act="solo">혼자 하기</button>'+
+   '<button class="alt" data-act="versus">친구와 대결</button>');
+}
+function showVersus(){
+  ov('대결',
+   '<input class="nick" id="nickIn" maxlength="10" placeholder="닉네임" value="'+esc(myNick)+'">'+
+   '<button data-act="findPub">공개방 찾기</button>'+
+   '<button class="alt" data-act="createPub">공개방 만들기</button>'+
+   '<button class="alt" data-act="createPriv">비공개 방 만들기</button>'+
+   '<button class="alt" data-act="join">코드로 참가</button>'+
+   '<button class="alt" data-act="menu">뒤로</button>');
+}
+function showJoin(){
+  ov('코드로 참가','<p>친구가 알려준 4자리 코드를 입력하세요</p><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters"><button data-act="joinGo">참가</button><button class="alt" data-act="menu">뒤로</button>');
+  setTimeout(()=>{const i=$('codeIn');i&&i.focus()},50);
+}
+function netError(msg){
+  ov('연결 실패','<p>'+msg+'</p><button class="alt" data-act="menu">메뉴로</button>');
+}
+$('overlay').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  const a=b.dataset.act;
+  if(a==='solo')startSolo();
+  else if(a==='versus')showVersus();
+  else if(a==='createPub')createRoom(true);
+  else if(a==='createPriv')createRoom(false);
+  else if(a==='findPub')findRooms();
+  else if(a==='join')showJoin();
+  else if(a==='joinGo')joinRoom();
+  else if(a==='joinPub')joinPublic(+b.dataset.n);
+  else if(a==='ready')pressReady();
+  else if(a==='menu')backToMenu();
+});
+$('overlay').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='codeIn')joinRoom()});
+
+function startSolo(){
+  mode='solo';fit();
+  reset();state='play';hideOv();last=performance.now();
+}
+function backToMenu(){
+  scanning=false;joining=false;clearTimeout(joinTimer);
+  destroyPeer();
+  mode='solo';
+  myReady=oppReady=false;oppNick='';$('oppLabel').textContent='상대';
+  cur=null;queue=[];clearing=null;pend=0;opp=null;
+  grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  fit();showMenu();
+}
+// 사이트(랭킹 등)로 점수를 넘기는 신호. 혼자 하기에서 게임 오버 때 한 번만 보냅니다.
+function reportScore(){
+  if(mode!=='solo'||score<=0)return;
+  const detail={game:'tetris',score,level,lines};
+  try{window.dispatchEvent(new CustomEvent('game:score',{detail}))}catch(e){}
+  try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:'game-score',...detail},'*')}catch(e){}
+}
+function gameOver(){
+  if(state==='over')return;
+  state='over';
+  if(mode==='solo'){
+    if(score>best){best=score;try{localStorage.setItem('tetris_best',best)}catch(e){}}
+    updateHUD();
+    reportScore();
+    ov('게임 오버','<p>점수 <b>'+score+'</b> · 레벨 '+level+' · '+lines+'줄</p><button data-act="solo">다시 시작</button><button class="alt" data-act="menu">메뉴</button>');
+  }else{
+    netSend({t:'dead'});
+    endVersus('패배','아쉽네요. 점수 '+score);
+  }
+}
+function endVersus(title,msg){
+  state='over';myReady=oppReady=false;
+  ov(title,'<p>'+msg+'</p><button data-act="ready">다시 하기</button><button class="alt" data-act="menu">나가기</button>');
+}
+
+// ---------- 온라인 대결 (PeerJS) ----------
+let peer=null,conn=null,isHost=false,myReady=false,oppReady=false,opp=null;
+let myNick='',oppNick='',scanning=false,joining=false,joinTimer=null;
+// CPXpert: PeerJS 공용 서버에서 다른 사이트 방과 섞이지 않게 방 접두어를 tetpub-/tetvs- 에서 cpxpert-pub-/cpxpert-vs- 로 바꿨다 (2026-12-08).
+const SLOTS=12;
+try{myNick=localStorage.getItem('tetris_nick')||''}catch(e){}
+if(!myNick)myNick='플레이어'+Math.floor(10+Math.random()*90);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cleanNick=t=>String(t||'').replace(/[^\w가-힣ㄱ-ㅎ ]/g,'').trim().slice(0,10);
+function readNick(){
+  const i=$('nickIn');
+  if(i){myNick=cleanNick(i.value)||myNick;try{localStorage.setItem('tetris_nick',myNick)}catch(e){}}
+}
+function loadPeer(){
+  return new Promise((res,rej)=>{
+    if(window.Peer)return res();
+    const sc=document.createElement('script');
+    sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload=res;sc.onerror=()=>rej(new Error('load'));
+    document.head.appendChild(sc);
+  });
+}
+function genCode(){
+  const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='';
+  for(let i=0;i<4;i++)t+=ch[Math.floor(Math.random()*ch.length)];
+  return t;
+}
+function destroyPeer(){
+  try{if(conn)conn.close()}catch(e){}
+  try{if(peer)peer.destroy()}catch(e){}
+  peer=conn=null;
+}
+function peerErr(e){
+  if(e.type==='peer-unavailable'){
+    if(joining){joining=false;netError('그 방이 없거나 사라졌습니다.')}
+    return;
+  }
+  if(e.type==='unavailable-id')return;
+  netError('연결에 실패했습니다. ('+e.type+')');
+}
+function newPeer(cb){
+  destroyPeer();
+  const p=new Peer();peer=p;
+  p.on('open',()=>{if(p===peer)cb()});
+  p.on('error',e=>{if(p===peer)peerErr(e)});
+}
+const netFail='연결 도구를 불러오지 못했습니다.<br>인터넷 연결을 확인해 주세요.';
+
+// --- 방 주인 쪽 ---
+function setupHost(p){
+  p.on('connection',c=>{
+    c.on('data',d=>{
+      if(!d||conn===c)return;
+      if(d.t==='info'){ // 방 목록 조회
+        try{c.send({t:'info',nick:myNick,busy:!!conn})}catch(e){}
+        setTimeout(()=>{try{c.close()}catch(e){}},800);
+      }else if(d.t==='join'){
+        if(conn){try{c.send({t:'full'})}catch(e){};setTimeout(()=>{try{c.close()}catch(e){}},300);return}
+        conn=c;oppNick=cleanNick(d.nick)||'상대';
+        try{c.send({t:'welcome',nick:myNick})}catch(e){}
+        setupConn();lobbyScreen();
+      }
+    });
+  });
+}
+function hostPeer(id,onTaken,onOpen){
+  try{if(peer)peer.destroy()}catch(e){}
+  conn=null;
+  const p=new Peer(id);peer=p;
+  setupHost(p);
+  p.on('open',()=>{if(p===peer)onOpen()});
+  p.on('error',e=>{if(p!==peer)return;if(e.type==='unavailable-id')onTaken();else peerErr(e)});
+}
+async function createRoom(pub){
+  readNick();scanning=false;joining=false;
+  mode='versus';isHost=true;fit();
+  ov('방 만드는 중','<p>잠시만요…</p>');
+  try{await loadPeer()}catch(e){return netError(netFail)}
+  if(pub)tryCreatePub(1);else tryCreate(0);
+}
+function tryCreate(n){
+  const code=genCode();
+  hostPeer('cpxpert-vs-'+code,
+    ()=>{if(n<5)tryCreate(n+1);else netError('방을 만들지 못했습니다.')},
+    ()=>ov('방 코드','<div class="code">'+code+'</div><p>친구에게 이 코드를 알려주세요.<br>들어오면 자동으로 연결됩니다.</p><button class="alt" data-act="menu">취소</button>'));
+}
+function tryCreatePub(n){
+  if(n>SLOTS)return netError('공개방이 가득 찼습니다.<br>잠시 뒤에 다시 시도해 주세요.');
+  hostPeer('cpxpert-pub-'+n,
+    ()=>tryCreatePub(n+1),
+    ()=>ov('공개방','<p>내 방 <b>'+esc(myNick)+'</b>이(가) 목록에 올라갔습니다.<br>상대가 들어오길 기다리는 중…</p><button class="alt" data-act="menu">취소</button>'));
+}
+
+// --- 참가자 쪽 ---
+function connectTo(id){
+  mode='versus';isHost=false;scanning=false;joining=true;fit();
+  ov('연결 중','<p>방에 들어가는 중…</p>');
+  const c=peer.connect(id,{reliable:true});conn=c;
+  c.on('open',()=>{try{c.send({t:'join',nick:myNick})}catch(e){}});
+  setupConn();
+  clearTimeout(joinTimer);
+  joinTimer=setTimeout(()=>{if(joining){joining=false;netError('연결 시간이 초과되었습니다.')}},12000);
+}
+async function joinRoom(){
+  const inp=$('codeIn');
+  const code=(inp?inp.value:'').trim().toUpperCase();
+  if(code.length!==4){inp&&inp.focus();return}
+  ov('연결 중','<p>잠시만요…</p>');
+  try{await loadPeer()}catch(e){return netError(netFail)}
+  newPeer(()=>connectTo('cpxpert-vs-'+code));
+}
+async function findRooms(){
+  readNick();joining=false;scanning=true;
+  ov('공개방 찾는 중','<p>잠시만요…</p>');
+  try{await loadPeer()}catch(e){return netError(netFail)}
+  newPeer(()=>{
+    const found=[];
+    for(let n=1;n<=SLOTS;n++){
+      const c=peer.connect('cpxpert-pub-'+n,{reliable:true});
+      c.on('open',()=>{try{c.send({t:'info'})}catch(e){}});
+      c.on('data',d=>{if(d&&d.t==='info')found.push({n,nick:cleanNick(d.nick)||'방',busy:!!d.busy})});
+    }
+    setTimeout(()=>{
+      if(!scanning)return;
+      found.sort((a,b)=>a.n-b.n);
+      showRooms(found);
+    },3500);
+  });
+}
+function showRooms(found){
+  const rows=found.map(r=>'<div class="row"><span>'+esc(r.nick)+'</span><button data-act="joinPub" data-n="'+r.n+'"'+(r.busy?' disabled':'')+'>'+(r.busy?'게임 중':'참가')+'</button></div>').join('');
+  ov('공개방',(found.length?rows:'<p>열려 있는 공개방이 없어요.<br>직접 만들어 보세요!</p>')+
+    '<button class="alt" data-act="findPub">새로고침</button><button class="alt" data-act="createPub">공개방 만들기</button><button class="alt" data-act="menu">뒤로</button>');
+}
+function joinPublic(n){
+  if(!peer)return findRooms();
+  connectTo('cpxpert-pub-'+n);
+}
+
+// --- 공통 ---
+function lobbyScreen(){
+  state='lobby';$('oppLabel').textContent=oppNick||'상대';
+  ov('연결됨','<p><b>'+esc(oppNick||'상대')+'</b>님과 연결되었습니다.<br>준비를 누르면 시작합니다.</p><button data-act="ready">준비</button>');
+}
+function setupConn(){
+  const c=conn;
+  c.on('data',onData);
+  c.on('close',()=>{
+    if(mode!=='versus'||conn!==c)return;
+    conn=null;state='over';
+    ov('연결 끊김','<p>상대와의 연결이 끊겼습니다.</p><button class="alt" data-act="menu">메뉴로</button>');
+  });
+}
+function netSend(o){try{if(conn&&conn.open)conn.send(o)}catch(e){}}
+function pressReady(){
+  if(myReady)return;
+  myReady=true;netSend({t:'ready'});
+  ov('준비 완료','<p>상대가 준비하면 시작합니다…</p>');
+  maybeStart();
+}
+function maybeStart(){
+  if(isHost&&myReady&&oppReady&&state!=='play'){
+    const seed=(Math.random()*2**31)|0||1;
+    netSend({t:'start',seed});
+    startVersus(seed);
+  }
+}
+function startVersus(seed){
+  myReady=oppReady=false;opp=null;
+  reset(seed);state='play';hideOv();last=performance.now();
+  sendState();
+}
+function onData(d){
+  if(!d||!d.t)return;
+  if(d.t==='welcome'){joining=false;clearTimeout(joinTimer);oppNick=cleanNick(d.nick)||'상대';lobbyScreen()}
+  else if(d.t==='full'){joining=false;clearTimeout(joinTimer);const c=conn;conn=null;try{c.close()}catch(e){};netError('방이 이미 가득 찼습니다.')}
+  else if(d.t==='ready'){oppReady=true;maybeStart()}
+  else if(d.t==='start'){startVersus(d.seed)}
+  else if(d.t==='state'){opp=d}
+  else if(d.t==='atk'){if(state==='play')pend=Math.min(20,pend+(d.n|0))}
+  else if(d.t==='dead'){if(state==='play'){endVersus('승리!','상대가 쓰러졌습니다. 점수 '+score)}}
+}
+function sendState(){
+  if(mode!=='versus'||!conn||!conn.open)return;
+  let s='';
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)s+=grid[r][c]||'.';
+  const cells=[];
+  if(cur)for(let r=0;r<cur.m.length;r++)for(let c=0;c<cur.m[r].length;c++)if(cur.m[r][c])cells.push([cur.x+c,cur.y+r]);
+  netSend({t:'state',g:s,c:cells,ct:cur?cur.type:null});
+}
+setInterval(()=>{if(state==='play')sendState()},100);
+
+// ---------- 그리기 ----------
+function block(ctx,x,y,s,color,alpha=1){
+  ctx.globalAlpha=alpha;
+  ctx.fillStyle=color;ctx.fillRect(x+1,y+1,s-2,s-2);
+  const h=Math.max(2,s*.14);
+  ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(x+1,y+1,s-2,h);
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.fillRect(x+1,y+s-1-h,s-2,h);
+  ctx.globalAlpha=1;
+}
+function mini(ctx,type,s){
+  const m=SHAPES[type];
+  let minR=9,maxR=-1,minC=9,maxC=-1;
+  m.forEach((row,r)=>row.forEach((v,c)=>{if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,c);maxC=Math.max(maxC,c)}}));
+  const w=(maxC-minC+1)*s,h=(maxR-minR+1)*s;
+  for(let r=minR;r<=maxR;r++)for(let c=minC;c<=maxC;c++)
+    if(m[r][c])block(ctx,(80-w)/2+(c-minC)*s,(60-h)/2+(r-minR)*s,s,COLORS[type]);
+}
+function drawOpp(){
+  ox.clearRect(0,0,oppC.width,oppC.height);
+  if(!opp||!opp.g)return;
+  for(let i=0;i<opp.g.length;i++){
+    const ch=opp.g[i];if(ch==='.')continue;
+    block(ox,(i%COLS)*OC,Math.floor(i/COLS)*OC,OC,COLORS[ch]||COLORS.G);
+  }
+  (opp.c||[]).forEach(([x,y])=>{if(y>=0)block(ox,x*OC,y*OC,OC,COLORS[opp.ct]||COLORS.G)});
+}
+function draw(){
+  bx.clearRect(0,0,board.width,board.height);
+  bx.strokeStyle='rgba(255,255,255,.04)';bx.lineWidth=1;
+  for(let i=1;i<COLS;i++){bx.beginPath();bx.moveTo(i*CELL+.5,0);bx.lineTo(i*CELL+.5,board.height);bx.stroke()}
+  for(let i=1;i<ROWS;i++){bx.beginPath();bx.moveTo(0,i*CELL+.5);bx.lineTo(board.width,i*CELL+.5);bx.stroke()}
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    if(grid[r][c])block(bx,c*CELL,r*CELL,CELL,COLORS[grid[r][c]]);
+  }
+  if(clearing){
+    const f=Math.min(1,clearing.t);
+    bx.fillStyle='rgba(255,255,255,'+(0.2+0.8*Math.sin(f*Math.PI*4)**2*(1-f))+')';
+    clearing.rows.forEach(r=>bx.fillRect(0,r*CELL,board.width,CELL));
+  }
+  if(cur&&state==='play'){
+    for(let r=0;r<cur.m.length;r++)for(let c=0;c<cur.m[r].length;c++){
+      if(!cur.m[r][c]||cur.y+r<0)continue;
+      block(bx,(cur.x+c)*CELL,(cur.y+r)*CELL,CELL,COLORS[cur.type]);
+    }
+  }
+  // 받을 예정인 쓰레기 줄 표시 (왼쪽 빨간 막대)
+  if(pend>0){
+    bx.fillStyle='#ff4d4d';
+    const h=Math.min(pend,ROWS)*CELL;
+    bx.fillRect(0,board.height-h,5,h);
+  }
+  nx.clearRect(0,0,80,60);
+  if(queue&&queue.length&&state==='play')mini(nx,queue[0],14);
+  if(mode==='versus')drawOpp();
+}
+
+// ---------- 루프 ----------
+function frame(t){
+  const dt=Math.min(100,t-last);last=t;
+  if(state==='play'){
+    if(clearing){
+      clearing.t+=dt/350;
+      if(clearing.t>=1)finishClear();
+    }else if(cur){
+      if(collide(cur.m,cur.x,cur.y+1)){
+        lockTimer+=dt;
+        if(lockTimer>=500)lock();
+      }else{
+        lockTimer=0;
+        dropAcc+=dt;
+        const g=gravity();
+        while(dropAcc>=g&&!collide(cur.m,cur.x,cur.y+1)){cur.y++;dropAcc-=g}
+      }
+    }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- 입력 ----------
+const held={};
+const DAS=150,ARR=50,SDR=45;
+function act(k){
+  if(state!=='play'||!cur||clearing)return;
+  if(k==='left')move(-1);
+  else if(k==='right')move(1);
+  else if(k==='down')softDrop();
+  else if(k==='rot')rotate();
+  else if(k==='drop')hardDrop();
+  if(cur)sendStateSoon();
+}
+let soonT=null;
+function sendStateSoon(){} // 100ms 주기 전송으로 충분
+const keyMap={ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',ArrowUp:'rot',' ':'drop'};
+addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT')return;
+  if(e.key==='Enter'&&mode==='solo'&&state==='over'){startSolo();return}
+  const k=keyMap[e.key];if(!k)return;
+  e.preventDefault();
+  if(e.repeat||held[k])return;
+  act(k);
+  if(k==='left'||k==='right'||k==='down')held[k]={started:false,t0:performance.now(),last:performance.now()};
+  else held[k]={};
+});
+addEventListener('keyup',e=>{const k=keyMap[e.key];if(k)delete held[k]});
+addEventListener('blur',()=>{for(const k in held)delete held[k]});
+setInterval(()=>{
+  const now=performance.now();
+  for(const k of ['left','right','down']){
+    const h=held[k];if(!h)continue;
+    const delay=k==='down'?0:DAS,rate=k==='down'?SDR:ARR;
+    if(!h.started){if(now-h.t0>=delay){h.started=true;h.last=now;act(k)}}
+    else if(now-h.last>=rate){h.last=now;act(k)}
+  }
+},10);
+
+document.querySelectorAll('#pad button').forEach(b=>{
+  const k=b.dataset.k;let iv=null,to=null;
+  const stop=()=>{clearTimeout(to);clearInterval(iv);iv=to=null};
+  b.addEventListener('pointerdown',e=>{
+    e.preventDefault();act(k);
+    if(k==='left'||k==='right'||k==='down')
+      to=setTimeout(()=>{iv=setInterval(()=>act(k),k==='down'?45:55)},k==='down'?0:160);
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,stop));
+});
+// 보드 탭 = 회전 / 위로 쓸기 = 바로 떨어뜨리기
+let ts=null;
+board.addEventListener('pointerdown',e=>{ts={x:e.clientX,y:e.clientY}});
+board.addEventListener('pointerup',e=>{
+  if(!ts||!matchMedia('(pointer:coarse)').matches){ts=null;return}
+  const dy=e.clientY-ts.y,dx=e.clientX-ts.x;ts=null;
+  if(Math.abs(dx)<12&&Math.abs(dy)<12)act('rot');
+  else if(dy>40&&Math.abs(dy)>Math.abs(dx))act('drop');
+});
+
+addEventListener('resize',fit);
+fit();showMenu();
+requestAnimationFrame(t=>{last=t;frame(t)});
+
+window.__tetris={get:()=>({state,mode,score,level,lines,cur,grid,queue,pend,opp}),startSolo,pressReady};
+})();
+</script>
+</body>
+</html>

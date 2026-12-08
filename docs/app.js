@@ -212,7 +212,8 @@ const gameTab = initGameTab($("viewGame"), $("gameNav"), {
     const snap = await getDoc(doc(rankCol(game), auth.currentUser.uid));
     return snap.exists() ? snap.data() : null;
   },
-  save: (game, { nick, best, coins }) => setDoc(doc(rankCol(game), auth.currentUser.uid), { nick, best, coins, at: serverTimestamp() }),
+  // 보조값(coins·tile·lines 중 그 게임 것 하나)은 gameRank.js 가 검사해 넘긴 것만 온다.
+  save: (game, { nick, best, ...extra }) => setDoc(doc(rankCol(game), auth.currentUser.uid), { nick, best, ...extra, at: serverTimestamp() }),
   async top(game, n) {
     const snap = await getDocs(query(rankCol(game), orderBy("best", "desc"), limit(n)));
     return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
