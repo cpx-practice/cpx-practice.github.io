@@ -1,0 +1,52 @@
+// 면담 지시문 — 실제 CPX 처럼 진료실에 들어가면 보이는 환자 정보. 워커(cpx-worker src/doorNote.js)가 면담 시작 응답의 door 로 준다.
+// 2026-12-08 사용자 요청: 문 앞에서 따로 읽는 화면이 아니라, 면담 화면 안에서 시간이 흐르는 채로 본다.
+// 상태·DOM 을 모르는 순수 함수라 노드에서 그대로 검증한다(test/doorView.test.mjs).
+import { escapeHtml as esc } from "./markdown.js";
+
+/** "안지영 (49세, 여)" — 이름이 없으면 나이·성별만. */
+export function doorWho(d) {
+  if (!d) return "";
+  const bits = [d.age ? `${d.age}세` : "", d.sex || ""].filter(Boolean).join(", ");
+  return [d.name || "", bits ? `(${bits})` : ""].filter(Boolean).join(" ");
+}
+
+/** 접었을 때 한 줄 — 누구·내원 사유. */
+export function doorSummary(d) {
+  if (!d) return "";
+  const why = d.reason || (d.reasonQuote ? `“${d.reasonQuote}”` : "");
+  return [doorWho(d), why].filter(Boolean).join(" · ");
+}
+
+export function vitalsText(v) {
+  if (!v) return "";
+  const parts = [];
+  if (v.sbp != null && v.dbp != null) parts.push(`혈압 ${v.sbp}/${v.dbp} mmHg`);
+  if (v.hr != null) parts.push(`맥박 ${v.hr}회/분`);
+  if (v.rr != null) parts.push(`호흡 ${v.rr}회/분`);
+  if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
+  return parts.join(" · ");
+}
+
+/** 지시문 본문(접는 상자 안) HTML. door 가 없으면 빈 문자열 — 예전 워커 응답이면 지시문 칸을 숨긴다. */
+export function doorBodyHtml(d) {
+  if (!d) return "";
+  const row = (k, v) => (v ? `<div class="iv-door-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>` : "");
+  const who = esc(doorWho(d));
+  const comp = d.companion
+    ? `${esc(d.companion.relation || "보호자")} 동반${d.companion.answersForPatient ? " — 보호자가 대신 답합니다" : ""}`
+    : "";
+  const why = d.reason ? esc(d.reason) : d.reasonQuote ? `“${esc(d.reasonQuote)}”` : "";
+  return (
+    `<dl class="iv-door-list">` +
+    // 나쁜 소식에서 결과를 듣는 사람이 환자의 가족이면 "면담 대상"으로 적는다.
+    (d.visitor ? row("면담 대상", `${who} · 환자의 보호자`) : row("환자", who)) +
+    row("동반", comp) +
+    row("내원 사유", why) +
+    row("경과", d.background ? esc(d.background) : "") +
+    row("동행", d.withWhom ? esc(d.withWhom) : "") +
+    row("전할 결과", d.news ? esc(d.news) : "") +
+    row("활력징후", esc(vitalsText(d.vitals))) +
+    row("과제", d.task ? esc(d.task) : "") +
+    `</dl>`
+  );
+}
