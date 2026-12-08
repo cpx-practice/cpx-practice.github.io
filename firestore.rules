@@ -78,6 +78,10 @@ service cloud.firestore {
       allow read, delete: if isSignedIn()
                            && resource.data.uid == request.auth.uid;
 
+      // 관리자: 계정별 "기록 모두 삭제"(관리자 화면, docs/adminRecords.js). 지울 기록을 찾으려면 목록 조회가 필요해
+      // list 를 연다 — 날짜·주제·점수·메모가 보인다. 하나씩 여는 get 과 본문(recordDetails) 읽기는 열지 않는다(2026-12-08).
+      allow list, delete: if isOwner();
+
       // 새 기록은 로그인한 본인 uid로만, 그리고 승인된 계정만 생성 가능.
       // 웹 면담(web)과 링크로 받은 점수(manual)가 이 경로를 쓴다. 본문(채점문·전사)은 recordDetails 에 따로 둔다.
       // 필드를 화이트리스트로 못박고 점수는 배점 범위 안의 숫자만 받는다 — 관리자 통계·추천이 이 값을 믿는데,
@@ -117,6 +121,9 @@ service cloud.firestore {
     match /recordDetails/{recordId} {
       allow read, delete: if isSignedIn()
                            && resource.data.uid == request.auth.uid;
+
+      // 관리자는 지우기만 한다 — 다른 계정의 대화 전사·채점 원문은 관리자도 읽지 못한다(기록 모두 삭제용, 2026-12-08).
+      allow delete: if isOwner();
 
       // 필드를 못박는다 — 예전에는 아무 필드나 넣을 수 있어 본인 문서를 임의 데이터 저장소로 쓸 수 있었다(2026-11-30 점검).
       allow create: if isSignedIn()
