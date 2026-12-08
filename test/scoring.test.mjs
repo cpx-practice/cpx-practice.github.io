@@ -367,3 +367,26 @@ test("끝인사: '오늘 와 줘서 고마워요. 수고했어요.'도 끝인사
   auditMarks(record, [u(base[0]), a("네."), u("오늘 와 줘서 고마워요. 수고했어요.")]);
   assert.equal(record.marks.closing, "O");
 });
+
+// 2026-12-09 사용자 결정: 활력징후는 재지 않아도 되지만, 이상한 값은 그 항목을 대화에서 한 번은 다뤄야 한다.
+test("활력징후: 이상한 값을 한마디도 안 다루면 △, 그 항목을 말하면 O, 정상 값은 말하지 않아도 O", () => {
+  const vitalsOf = (turns, vitals, age) => {
+    const record = { topic: "가슴통증", marks: allO() };
+    const changes = auditMarks(record, turns.map(u), { vitals, age });
+    return { mark: record.marks.vitals, change: changes.find((c) => c.key === "vitals") };
+  };
+  const high = { sbp: 194, dbp: 96, hr: 102, rr: 24, temp: 36.7, spo2: 95 };
+  const silent = vitalsOf([base[0], "언제부터 아프셨어요?", "진찰", "심장 청진하겠습니다."], high);
+  assert.equal(silent.mark, "△");
+  assert.match(silent.change.reason, /혈압 194\/96, 호흡 24/);
+  assert.equal(vitalsOf([base[0], "진찰", "양쪽 팔 혈압을 재서 비교하겠습니다.", "숨 쉬는 게 빠르시네요. 산소를 드릴게요."], high).mark, "O");
+  // 정상 값, 통증으로 조금 오른 값(150/90, 맥박 104)은 요구하지 않는다
+  assert.equal(vitalsOf([base[0], "진찰", "배를 눌러 보겠습니다."], { sbp: 150, dbp: 90, hr: 104, rr: 20, temp: 36.8, spo2: 98 }).mark, "O");
+  // 열은 "열은 몇 도까지 났어요?"처럼 물었으면 다룬 것이다
+  assert.equal(vitalsOf([base[0], "열은 몇 도까지 났어요?", "진찰", "심장 청진하겠습니다."], { sbp: 120, dbp: 62, hr: 88, rr: 19, temp: 38 }).mark, "O");
+  assert.equal(vitalsOf([base[0], "진찰", "심장 청진하겠습니다."], { sbp: 120, dbp: 62, hr: 88, rr: 19, temp: 38 }).mark, "△");
+  // 아이는 맥박·호흡 기준이 달라 보지 않는다
+  assert.equal(vitalsOf([base[0], "진찰", "배를 눌러 보겠습니다."], { sbp: 100, dbp: 60, hr: 130, rr: 30, temp: 36.8 }, 4).mark, "O");
+  // 지시문 활력징후가 없으면(본인 키 면담 등) 보지 않는다
+  assert.equal(vitalsOf([base[0], "진찰", "배를 눌러 보겠습니다."], undefined).mark, "O");
+});
