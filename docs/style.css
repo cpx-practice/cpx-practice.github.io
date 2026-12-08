@@ -1564,6 +1564,31 @@ body:has(#ivChatPanel:not(.hidden)) { overflow: hidden; }
 .iv-door > summary b { flex: none; }
 .iv-door-sum { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iv-door[open] .iv-door-sum { display: none; }
+/* 접었을 때 둘째 줄 — 활력징후는 접어도 보인다. */
+.iv-door > summary { flex-wrap: wrap; }
+.iv-door-vit { order: 3; flex-basis: 100%; color: var(--text); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.iv-door-vit:empty, .iv-door[open] .iv-door-vit { display: none; }
+/* 넓은 화면 — 지시문을 대화 옆 카드로 고정한다. 대화가 길어져도 그대로 보이고 접지 않는다. */
+@media (min-width: 1000px) {
+  #ivChatPanel:has(> .iv-door:not(.hidden)) {
+    display: grid;
+    grid-template-columns: minmax(0, 860px) minmax(260px, 320px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    justify-content: center;
+    column-gap: 16px;
+  }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > * { grid-column: 1; max-width: none; margin-left: 0; margin-right: 0; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > .panel-header { grid-column: 1 / -1; grid-row: 1; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > .iv-chat { grid-row: 2; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > .iv-quick { grid-row: 3; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > .iv-input { grid-row: 4; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > #ivStatus { grid-row: 5; }
+  #ivChatPanel:has(> .iv-door:not(.hidden)) > .iv-door { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
+  #ivChatPanel > .iv-door > summary { pointer-events: none; cursor: default; }
+  #ivChatPanel > .iv-door > summary::after { content: none; }
+  #ivChatPanel > .iv-door .iv-door-body { max-height: none; overflow: visible; }
+  #ivChatPanel > .iv-door .iv-door-row { grid-template-columns: 1fr; gap: 0; }
+}
 .iv-door-body { padding: 0 12px 10px; max-height: 38vh; max-height: 38dvh; overflow-y: auto; }
 .iv-door-list { margin: 0; display: grid; gap: 4px; }
 .iv-door-row { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; }

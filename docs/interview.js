@@ -29,7 +29,7 @@ import { itemEvidence } from "./evidence.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
-import { doorBodyHtml, doorSummary } from "./doorView.js";
+import { doorBodyHtml, doorSummary, vitalsShort } from "./doorView.js";
 
 const CONFIG_STORAGE = "cpx-ai-config"; // { provider, keys: {id: key}, models: {id: model}, ownerUid, cloud }
 const LEGACY_GEMINI_KEY = "cpx-gemini-key"; // 예전 Gemini 전용 시절 저장 위치 — 처음 한 번 옮겨온다
@@ -486,6 +486,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const body = doorBodyHtml(door);
     $("ivDoorBody").innerHTML = body;
     $("ivDoorSum").textContent = doorSummary(door);
+    $("ivDoorVit").textContent = vitalsShort(door && door.vitals);
     doorBox.open = true;
     doorBox.classList.toggle("hidden", !body);
   }
