@@ -350,6 +350,8 @@
           </div>
           <!-- 본인 키를 쓸 때만 어떤 AI 인지 한 줄로 알린다. 기본(키 없이 바로)이면 비워 숨긴다(2026-12-08 사용자 요청). -->
           <p class="hint hidden" id="ivAiSummary"></p>
+          <div class="iv-start-grid">
+          <div class="iv-start-main">
           <p class="hint iv-howto">
             환자에게 직접 물어 문진하고, <b>진찰</b> 버튼으로 신체진찰, <b>평가</b> 버튼으로 채점을 받습니다.
             평가가 끝나면 기록이 자동으로 쌓입니다.
@@ -386,21 +388,34 @@
                 <button type="button" role="radio" data-value="15">15분</button>
               </div>
             </div>
+            <label class="iv-setup-row hidden" id="ivScenarioWrap">
+              <span class="iv-setup-label">시나리오 <small>관리자 점검용</small></span>
+              <span class="iv-select"><select id="ivScenario"><option value="">무작위</option></select></span>
+            </label>
+            <label class="iv-setup-row hidden" id="ivBackendWrap">
+              <span class="iv-setup-label">AI <small>관리자 점검용</small></span>
+              <span class="iv-select"><select id="ivBackend">
+                <option value="">기본 (Workers AI — 학생과 같은 경로)</option>
+                <option value="gemini">Gemini (학생 무료 한도를 쓰지 않음)</option>
+              </select></span>
+            </label>
           </div>
-          <label class="ivfield hidden" id="ivScenarioWrap">
-            시나리오 <span class="hint">(관리자 점검용)</span>
-            <select id="ivScenario"><option value="">무작위</option></select>
-          </label>
-          <label class="ivfield hidden" id="ivBackendWrap">
-            AI <span class="hint">(관리자 점검용)</span>
-            <select id="ivBackend">
-              <option value="">기본 (Workers AI — 학생과 같은 경로)</option>
-              <option value="gemini">Gemini (학생 무료 한도를 쓰지 않음)</option>
-            </select>
-          </label>
           <button class="btn primary iv-start-btn" id="btnStartInterview">면담 시작</button>
           <p class="err hidden" id="ivStartErr"></p>
           <div class="hidden" id="ivStartAlt" style="margin-top:8px"></div>
+          </div>
+          <!-- 넓은 화면에서 오른쪽에 두는 진행 안내(2026-12-08 사용자 요청: 오른쪽이 비어 보임). 좁은 화면은 위 한 줄 안내만. -->
+          <aside class="iv-start-guide" aria-label="면담 진행 순서">
+            <h3>면담은 이렇게 진행돼요</h3>
+            <ol>
+              <li><b>문진</b><span>지시문에는 이름·나이·활력징후만 있어요. 무엇 때문에 왔는지부터 환자에게 물어보세요.</span></li>
+              <li><b>진찰</b><span><kbd>진찰</kbd> 버튼을 누른 뒤 할 진찰을 말하면 소견을 알려 줘요.</span></li>
+              <li><b>설명·마무리</b><span>추정 진단과 검사·치료 계획을 쉬운 말로 설명하고 인사로 마무리하세요.</span></li>
+              <li><b>평가</b><span><kbd>평가</kbd> 버튼을 누르면 채점과 개선점이 나오고 기록이 쌓여요.</span></li>
+            </ol>
+            <p class="iv-start-tip">실전처럼 연습하려면 <b>시험</b> 모드와 시간 제한을 함께 골라 보세요.</p>
+          </aside>
+          </div>
         </div>
 
         <div class="panel hidden" id="ivChatPanel">
