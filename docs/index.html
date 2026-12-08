@@ -36,6 +36,7 @@
 <link rel="modulepreload" href="adminUsage.js" />
 <link rel="modulepreload" href="aikeys.js" />
 <link rel="modulepreload" href="analytics.js" />
+<link rel="modulepreload" href="doorView.js" />
 <link rel="modulepreload" href="evalRecord.js" />
 <link rel="modulepreload" href="evalView.js" />
 <link rel="modulepreload" href="evidence.js" />
@@ -391,6 +392,11 @@
               <button class="btn ghost small" id="btnEndInterview">나가기</button>
             </div>
           </div>
+          <!-- 지시문: 진료실 안에서 보는 환자 정보. 시간은 면담 시작부터 흐른다. 접어도 한 줄 요약은 남는다 (doorView.js) -->
+          <details class="iv-door hidden" id="ivDoor" open>
+            <summary><b>지시문</b><span class="iv-door-sum" id="ivDoorSum"></span></summary>
+            <div class="iv-door-body" id="ivDoorBody"></div>
+          </details>
           <div class="iv-chat" id="ivChatLog"></div>
           <div class="iv-quick">
             <button type="button" class="btn small ghost" id="btnCuePE">진찰</button>

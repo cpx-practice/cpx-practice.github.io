@@ -29,6 +29,7 @@ import { itemEvidence } from "./evidence.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
+import { doorBodyHtml, doorSummary } from "./doorView.js";
 
 const CONFIG_STORAGE = "cpx-ai-config"; // { provider, keys: {id: key}, models: {id: model}, ownerUid, cloud }
 const LEGACY_GEMINI_KEY = "cpx-gemini-key"; // 예전 Gemini 전용 시절 저장 위치 — 처음 한 번 옮겨온다
@@ -463,6 +464,20 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // 케이스 주제(특히 무작위로 뽑힌 것)는 실제 시험처럼 학생이 미리 알면 안 되므로
   // 여기서는 절대 이름을 보여주지 않는다. 평가가 끝난 뒤 showEvalResult 에서만 공개한다.
+  // 지시문 — 진료실 안에서 보는 환자 정보(doorView.js). 시간은 면담 시작부터 그대로 흐른다.
+  // 예전 워커처럼 door 가 없으면 칸을 숨긴다. 폰에서는 첫 말을 보내면 접어서 대화 칸을 넓힌다(요약 한 줄은 남고, 누르면 다시 펼친다).
+  const doorBox = $("ivDoor");
+  function showDoor(door) {
+    const body = doorBodyHtml(door);
+    $("ivDoorBody").innerHTML = body;
+    $("ivDoorSum").textContent = doorSummary(door);
+    doorBox.open = true;
+    doorBox.classList.toggle("hidden", !body);
+  }
+  function foldDoorOnSmallScreen() {
+    if (doorBox.open && !doorBox.classList.contains("hidden") && window.matchMedia?.("(max-width: 640px)").matches) doorBox.open = false;
+  }
+
   function addTopicBar() {
     const bar = document.createElement("div");
     bar.className = "iv-topicbar";
@@ -1162,6 +1177,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       };
       chatTitle.innerHTML =
         "면담 중" + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
+      showDoor(data.door);
       addTopicBar();
       ivStatus.textContent = "";
       showChatPanel();
@@ -1193,6 +1209,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     sending = true;
     $("btnIvSend").disabled = true;
     voice.stop(); // 읽던 환자 답·듣던 마이크를 멈춘다
+    if (!history.length) foldDoorOnSmallScreen();
     addBubble("의사", text);
     history.push({ role: "user", text: text.slice(0, 4000), at: Date.now() });
     ivInput.value = "";
