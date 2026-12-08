@@ -795,6 +795,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (code === "daily_budget_exhausted") return "모두가 함께 쓰는 무료 면담 한도가 소진됐습니다. " + reopenText(data.resetsAt) + other;
     if (code === "user_daily_limit") return `오늘 무료 면담을 모두 사용했습니다 (하루 ${data.limit}회). 오전 9시에 다시 열립니다.` + other;
     if (code === "rate_limited") return "요청이 너무 잦습니다. 1분쯤 뒤에 다시 시도해주세요.";
+    if (code === "session_limit") return "이 면담이 너무 길어졌습니다. \"평가\"를 받거나 \"나가기\"를 눌러 새 면담을 시작해주세요.";
     if (code === "ai_disabled") return "관리자가 이 계정의 AI 면담을 꺼 두었습니다. 관리자에게 문의해 주세요.";
     if (code === "login_required" || code === "bad_token") return "로그인이 필요합니다. 다시 로그인한 뒤 시도해주세요.";
     if (code === "not_approved") return "관리자 승인 후에 쓸 수 있습니다.";
