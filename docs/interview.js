@@ -538,7 +538,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 지시문 — 진료실 안에서 보는 환자 정보(doorView.js). 시간은 면담 시작부터 그대로 흐른다.
   // 예전 워커처럼 door 가 없으면 칸을 숨긴다. 폰에서는 첫 말을 보내면 접어서 대화 칸을 넓힌다(요약 한 줄은 남고, 누르면 다시 펼친다).
   const doorBox = $("ivDoor");
+  let doorNow = null; // 평가 보정에서 이상 활력징후를 다뤘는지 볼 때 쓴다 (scoring.js abnormalVitals)
   function showDoor(door) {
+    doorNow = door || null;
     const body = doorBodyHtml(door);
     $("ivDoorBody").innerHTML = body;
     $("ivDoorSum").textContent = doorSummary(door);
@@ -1337,7 +1339,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           changes = serverAudit.changes;
         } else {
           changes = reconcileRecord(record).concat(
-            auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic) })
+            auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic), vitals: doorNow && doorNow.vitals, age: doorNow && doorNow.age })
           );
         }
         shown = reconcileNarrative(shown, record, history.slice(0, -1), changes);
