@@ -257,9 +257,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   providerSelect.addEventListener("change", () => renderProviderForm(providerSelect.value));
 
   function renderAiSummary() {
-    $("ivAiSummary").textContent = isFree()
-      ? `AI: ${PROVIDERS.free.label}`
+    // 기본(키 없이 바로)이면 안내를 숨긴다 — 본인 키를 쓸 때만 어떤 AI 인지 알린다(2026-12-08 사용자 요청).
+    const el = $("ivAiSummary");
+    el.textContent = isFree()
+      ? ""
       : `AI: ${PROVIDERS[currentProvider()].label} · 모델 ${getModel()}${config.cloud ? " · 계정에 키 저장됨" : ""}`;
+    el.classList.toggle("hidden", !el.textContent);
   }
 
   // 오늘 무료 면담이 남았는지 — 설정 화면에서 미리 알려준다 (워커 /interview/ai/status).
@@ -322,6 +325,34 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       localStorage.setItem(TIMER_KEY, timerSelect.value);
     } catch {}
   });
+  // 모드·시간 제한은 눌러 고르는 단추로 보여 준다. 값은 숨은 select 가 들고 있어 나머지 코드는 그대로 select 를 읽는다.
+  function bindChoice(select) {
+    const group = document.querySelector(`.iv-choice[data-for="${select?.id}"]`);
+    if (!select || !group) return;
+    const buttons = [...group.querySelectorAll("button[data-value]")];
+    const paint = () => buttons.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === select.value)));
+    buttons.forEach((b) =>
+      b.addEventListener("click", () => {
+        if (select.value === b.dataset.value) return;
+        select.value = b.dataset.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }),
+    );
+    // 화살표로 옮기기(라디오 묶음처럼).
+    group.addEventListener("keydown", (e) => {
+      const i = buttons.indexOf(document.activeElement);
+      if (i < 0 || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const next = buttons[(i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length];
+      next.focus();
+      next.click();
+    });
+    select.addEventListener("change", paint);
+    paint();
+  }
+  bindChoice(modeSelect);
+  bindChoice(timerSelect);
+
   function stopTimer() {
     if (timerId) clearInterval(timerId);
     timerId = null;

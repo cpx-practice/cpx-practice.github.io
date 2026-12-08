@@ -348,31 +348,45 @@
             <h2>면담 시작</h2>
             <button class="btn ghost small" id="btnChangeKey">AI 변경</button>
           </div>
-          <p class="hint" id="ivAiSummary"></p>
-          <p class="hint">
-            문진은 환자에게 직접 물어서 진행합니다. 신체진찰로 넘어가려면 <b>진찰</b> 버튼,
-            채점과 개선점을 받으려면 <b>평가</b> 버튼을 누르세요. 평가가 끝나면 기록이 자동으로 쌓입니다.
+          <!-- 본인 키를 쓸 때만 어떤 AI 인지 한 줄로 알린다. 기본(키 없이 바로)이면 비워 숨긴다(2026-12-08 사용자 요청). -->
+          <p class="hint hidden" id="ivAiSummary"></p>
+          <p class="hint iv-howto">
+            환자에게 직접 물어 문진하고, <b>진찰</b> 버튼으로 신체진찰, <b>평가</b> 버튼으로 채점을 받습니다.
+            평가가 끝나면 기록이 자동으로 쌓입니다.
           </p>
-          <label class="ivfield">
-            주제
-            <select id="ivTopic"><option value="">무작위</option></select>
-          </label>
-          <label class="ivfield">
-            모드
-            <select id="ivMode">
-              <option value="practice">연습 — 지난 대화를 다시 볼 수 있음</option>
-              <option value="exam">시험 — 방금 받은 답만 보임</option>
-            </select>
-          </label>
-          <label class="ivfield">
-            시간 제한
-            <select id="ivTimer">
-              <option value="0">없음</option>
-              <option value="10">10분</option>
-              <option value="12">12분</option>
-              <option value="15">15분</option>
-            </select>
-          </label>
+          <!-- 고르는 칸: 주제는 목록이 길어 드롭다운, 모드·시간은 눌러 고르는 단추(뒤에 숨은 select 와 같은 값 — interview.js bindChoice). -->
+          <div class="iv-setup">
+            <label class="iv-setup-row">
+              <span class="iv-setup-label">주제</span>
+              <span class="iv-select"><select id="ivTopic"><option value="">무작위</option></select></span>
+            </label>
+            <div class="iv-setup-row">
+              <span class="iv-setup-label" id="ivModeLabel">모드</span>
+              <select id="ivMode" hidden>
+                <option value="practice">연습</option>
+                <option value="exam">시험</option>
+              </select>
+              <div class="iv-choice iv-choice-cards" role="radiogroup" aria-labelledby="ivModeLabel" data-for="ivMode">
+                <button type="button" role="radio" data-value="practice"><b>연습</b><small>지난 대화를 다시 볼 수 있어요</small></button>
+                <button type="button" role="radio" data-value="exam"><b>시험</b><small>방금 받은 답만 보여요</small></button>
+              </div>
+            </div>
+            <div class="iv-setup-row">
+              <span class="iv-setup-label" id="ivTimerLabel">시간 제한</span>
+              <select id="ivTimer" hidden>
+                <option value="0">없음</option>
+                <option value="10">10분</option>
+                <option value="12">12분</option>
+                <option value="15">15분</option>
+              </select>
+              <div class="iv-choice iv-choice-chips" role="radiogroup" aria-labelledby="ivTimerLabel" data-for="ivTimer">
+                <button type="button" role="radio" data-value="0">없음</button>
+                <button type="button" role="radio" data-value="10">10분</button>
+                <button type="button" role="radio" data-value="12">12분</button>
+                <button type="button" role="radio" data-value="15">15분</button>
+              </div>
+            </div>
+          </div>
           <label class="ivfield hidden" id="ivScenarioWrap">
             시나리오 <span class="hint">(관리자 점검용)</span>
             <select id="ivScenario"><option value="">무작위</option></select>
@@ -384,7 +398,7 @@
               <option value="gemini">Gemini (학생 무료 한도를 쓰지 않음)</option>
             </select>
           </label>
-          <button class="btn primary" id="btnStartInterview">시작</button>
+          <button class="btn primary iv-start-btn" id="btnStartInterview">면담 시작</button>
           <p class="err hidden" id="ivStartErr"></p>
           <div class="hidden" id="ivStartAlt" style="margin-top:8px"></div>
         </div>
