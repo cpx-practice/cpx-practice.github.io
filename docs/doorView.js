@@ -10,11 +10,9 @@ export function doorWho(d) {
   return [d.name || "", bits ? `(${bits})` : ""].filter(Boolean).join(" ");
 }
 
-/** 접었을 때 한 줄 — 누구·내원 사유. */
+/** 접었을 때 한 줄 — 누구. 내원 사유는 싣지 않는다(학생이 환자에게 물어 알아낸다, 2026-12-08 사용자 결정). */
 export function doorSummary(d) {
-  if (!d) return "";
-  const why = d.reason || (d.reasonQuote ? `“${d.reasonQuote}”` : "");
-  return [doorWho(d), why].filter(Boolean).join(" · ");
+  return d ? doorWho(d) : "";
 }
 
 export function vitalsText(v) {
@@ -38,7 +36,9 @@ export function vitalsShort(v) {
   return parts.join(" · ");
 }
 
-/** 지시문 본문(접는 상자 안) HTML. door 가 없으면 빈 문자열 — 예전 워커 응답이면 지시문 칸을 숨긴다. */
+/**
+ * 지시문 본문(접는 상자 안) HTML. 내원 사유·과제는 예전 워커가 보내도 싣지 않는다 — 주호소는 학생이 물어서 알아낸다.
+ * door 가 없으면 빈 문자열 — 예전 워커 응답이면 지시문 칸을 숨긴다. */
 export function doorBodyHtml(d) {
   if (!d) return "";
   const row = (k, v) => (v ? `<div class="iv-door-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>` : "");
@@ -46,18 +46,15 @@ export function doorBodyHtml(d) {
   const comp = d.companion
     ? `${esc(d.companion.relation || "보호자")} 동반${d.companion.answersForPatient ? " — 보호자가 대신 답합니다" : ""}`
     : "";
-  const why = d.reason ? esc(d.reason) : d.reasonQuote ? `“${esc(d.reasonQuote)}”` : "";
   return (
     `<dl class="iv-door-list">` +
     // 나쁜 소식에서 결과를 듣는 사람이 환자의 가족이면 "면담 대상"으로 적는다.
     (d.visitor ? row("면담 대상", `${who} · 환자의 보호자`) : row("환자", who)) +
     row("동반", comp) +
-    row("내원 사유", why) +
     row("경과", d.background ? esc(d.background) : "") +
     row("동행", d.withWhom ? esc(d.withWhom) : "") +
     row("전할 결과", d.news ? esc(d.news) : "") +
     row("활력징후", esc(vitalsText(d.vitals))) +
-    row("과제", d.task ? esc(d.task) : "") +
     `</dl>`
   );
 }
