@@ -636,8 +636,8 @@ onAuthStateChanged(auth, async (user) => {
   whoName.textContent = user.displayName || user.email;
   $("setWho").textContent = user.displayName ? `${user.displayName} · ${user.email}` : user.email || "";
 
-  profile = await loadProfile(user);
-  appConfig = await loadAppConfig();
+  // 프로필과 앱 설정은 서로 기다릴 필요가 없다 — 차례로 읽으면 서버 왕복이 한 번 더 늘어 홈이 그만큼 늦게 떴다(2026-12-09 점검).
+  [profile, appConfig] = await Promise.all([loadProfile(user), loadAppConfig()]);
 
   const isAdmin = user.uid === OWNER_UID;
   const blocked = !isAdmin && appConfig.requireApproval && profile.approved !== true;

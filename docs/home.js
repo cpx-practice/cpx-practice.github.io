@@ -257,10 +257,11 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
 
   return {
     // 탭을 열 때·기록이 바뀔 때 부른다.
+    // 주제 목록(진도 칸)은 바로 오고 워커 상태(무료 횟수)는 1~2초 걸린다 — 둘을 함께 기다리면 진도가 늘 늦게 떴다(2026-12-09 점검).
+    // 그래서 오는 대로 따로 다시 그린다.
     async refresh() {
       render();
-      await Promise.all([loadTopics(), loadStatus()]);
-      render();
+      await Promise.all([loadTopics().then(render), loadStatus().then(render)]);
     },
   };
 }
