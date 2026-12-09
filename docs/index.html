@@ -44,6 +44,8 @@
 <link rel="modulepreload" href="evalView.js" />
 <link rel="modulepreload" href="evidence.js" />
 <link rel="modulepreload" href="examSets.js" />
+<link rel="modulepreload" href="friend.js" />
+<link rel="modulepreload" href="friendView.js" />
 <link rel="modulepreload" href="export.js" />
 <link rel="modulepreload" href="game.js" />
 <link rel="modulepreload" href="gameRank.js" />
@@ -158,6 +160,8 @@
         <button class="subtab hidden" data-view="game">게임</button>
         <!-- 분석은 기록 화면 안의 "목록 | 분석" 전환으로 들어간다. 탭 버튼은 숨겨 두고 전환 로직만 쓴다. -->
         <button class="subtab hidden" data-view="analysis">분석</button>
+        <!-- 친구 연습(관찰자 채점)은 홈·면담 시작 화면의 버튼으로 들어간다. 탭 버튼은 숨겨 두고 전환 로직만 쓴다 (friend.js). -->
+        <button class="subtab hidden" data-view="friend">친구 연습</button>
         <!-- 오류 제보 · 이용 방법은 상단 탭에서 뺐다 — 설정 화면의 "도움말" 바로가기 버튼으로만 연다.
              view 전환 로직은 그대로 재사용하므로 hidden 만 지우면 상단 탭으로도 복원된다. -->
         <button class="subtab hidden" data-view="report">오류 제보</button>
@@ -404,6 +408,7 @@
             </label>
           </div>
           <button class="btn primary iv-start-btn" id="btnStartInterview">면담 시작</button>
+          <button class="btn ghost small iv-friend-link" id="btnIvFriend" type="button">친구와 연습하기 (AI 없이, 사람이 채점)</button>
           <p class="err hidden" id="ivStartErr"></p>
           <div class="hidden" id="ivStartAlt" style="margin-top:8px"></div>
           </div>
@@ -450,6 +455,102 @@
             <button type="submit" class="btn primary" id="btnIvSend">보내기</button>
           </form>
           <p class="hint" id="ivStatus"></p>
+        </div>
+      </div>
+
+      <!-- ===== 친구 연습 (관찰자 채점, 2026-12-09) =====
+           친구 둘(셋)이 의사·환자 역할극을 하고 이 기기(환자 역·관찰자)에서 채점표를 누른다. AI 를 쓰지 않는다.
+           학생 기기는 방 코드로 door.html 을 열어 지시문만 본다. 화면 동작은 friend.js, HTML 조각은 friendView.js. -->
+      <div id="viewFriend" class="hidden">
+        <div class="panel" id="frSetup">
+          <div class="panel-header"><h2>친구와 연습</h2></div>
+          <p class="hint">
+            한 명은 의사(학생), 한 명은 환자를 맡습니다. 환자 역 기기에 환자 카드와 채점표가 뜨고,
+            학생 기기에는 방 코드로 지시문(이름·나이·활력징후)만 뜹니다. AI 를 쓰지 않아 무료 면담 횟수가 줄지 않습니다.
+          </p>
+          <div class="fr-roles">
+            <section class="fr-role">
+              <h3>환자 역 · 관찰자</h3>
+              <p class="hint">케이스를 뽑고 환자 카드를 보며 연기하고, 채점표를 눌러 채점합니다.</p>
+              <div class="iv-setup">
+                <label class="iv-setup-row">
+                  <span class="iv-setup-label">주제</span>
+                  <span class="iv-select"><select id="frTopic"><option value="">무작위</option></select></span>
+                </label>
+                <div class="iv-setup-row">
+                  <span class="iv-setup-label" id="frTimerLabel">시간 제한</span>
+                  <div class="iv-choice iv-choice-chips" role="radiogroup" aria-labelledby="frTimerLabel" id="frTimerChoice">
+                    <button type="button" role="radio" data-value="0" aria-checked="false">없음</button>
+                    <button type="button" role="radio" data-value="10" aria-checked="false">10분</button>
+                    <button type="button" role="radio" data-value="12" aria-checked="true">12분</button>
+                    <button type="button" role="radio" data-value="15" aria-checked="false">15분</button>
+                  </div>
+                </div>
+              </div>
+              <button class="btn primary" id="btnFrStart">케이스 뽑기</button>
+              <p class="err hidden" id="frStartErr"></p>
+            </section>
+            <section class="fr-role">
+              <h3>의사 역 (학생)</h3>
+              <p class="hint">환자 역 기기에 뜬 4자리 방 코드를 넣으면 지시문과 타이머만 보입니다. 로그인하지 않은 친구는 받은 링크로 열면 됩니다.</p>
+              <form class="fr-join" id="frJoinForm">
+                <input type="text" id="frJoinCode" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="방 코드 4자리" autocomplete="off" />
+                <button type="submit" class="btn">지시문 열기</button>
+              </form>
+            </section>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="frSession">
+          <div class="panel-header">
+            <h2 id="frTitle">친구 연습</h2>
+            <div class="iv-head-actions">
+              <button class="btn ghost small" id="btnFrLeave">나가기</button>
+            </div>
+          </div>
+          <div class="fr-code" id="frCodeBox"></div>
+          <div class="fr-tabs seg" role="tablist" aria-label="보기">
+            <button type="button" class="seg-btn" role="tab" data-fr-tab="card" aria-pressed="true">환자 카드</button>
+            <button type="button" class="seg-btn" role="tab" data-fr-tab="check" aria-pressed="false">채점표 <span id="frProgress"></span></button>
+            <button type="button" class="seg-btn" role="tab" data-fr-tab="door" aria-pressed="false">지시문</button>
+          </div>
+          <div class="fr-pane" id="frCard"></div>
+          <div class="fr-pane hidden" id="frCheck">
+            <p class="hint">면담을 보며 칸마다 O(다 함)·△(일부)·X(안 함)를 누릅니다. 누르지 않은 칸은 X 로 계산합니다.</p>
+            <div id="frChecklist"></div>
+            <details class="fr-sec" id="frTopicCk">
+              <summary>이 주제 세부 기준</summary>
+              <div class="md" id="frTopicCkBody"></div>
+            </details>
+            <label class="check fr-fatal">
+              <input type="checkbox" id="frFatal" />
+              <span>이 주제의 '미흡' 기준에 해당 (치명적 실수 — 등급이 미흡으로 고정됩니다)</span>
+            </label>
+            <input type="text" id="frFatalReason" class="hidden" maxlength="200" placeholder="무엇을 놓쳤는지 한 줄 (예: 즉시 응급 처치를 하지 않음)" />
+            <label class="ivfield">
+              관찰자 메모
+              <textarea id="frMemo" rows="3" maxlength="1500" placeholder="잘한 점, 고칠 점을 적어 두면 결과와 기록에 함께 남습니다"></textarea>
+            </label>
+          </div>
+          <div class="fr-pane hidden" id="frDoor">
+            <p class="hint">학생 기기가 없으면 이 화면을 학생에게 보여 주세요. 진단과 주제는 나오지 않습니다.</p>
+            <div class="iv-door fr-door-static" id="frDoorBody"></div>
+          </div>
+          <!-- 아래에 붙어 있는 줄 — 채점표가 길어도 타이머와 끝내기 단추가 늘 보인다. -->
+          <div class="fr-actions fr-sticky">
+            <span class="iv-timer fr-big-timer" id="frTimer" role="timer" aria-live="off">0:00</span>
+            <button class="btn" id="btnFrTimer">면담 시작 (타이머)</button>
+            <button class="btn primary" id="btnFrFinish">채점 끝내기</button>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="frResult">
+          <div class="panel-header">
+            <h2>친구 연습 결과</h2>
+            <div class="iv-head-actions"><button class="btn ghost small" id="btnFrBack">처음으로</button></div>
+          </div>
+          <div id="frResultBody"></div>
+          <p class="hint" id="frSaveMsg"></p>
         </div>
       </div>
 

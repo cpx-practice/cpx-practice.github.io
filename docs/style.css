@@ -2300,6 +2300,73 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
   .iv-start-tip { margin: 16px 0 0; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 0.85rem; color: var(--muted); }
 }
 
+/* ===== 친구 연습 (관찰자 채점, 2026-12-09) — friend.js · door.html ===== */
+.iv-friend-link { margin-top: 8px; }
+.fr-roles { display: grid; gap: 12px; grid-template-columns: 1fr; margin-top: 8px; }
+@media (min-width: 760px) { .fr-roles { grid-template-columns: 1fr 1fr; } }
+.fr-role { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--panel); }
+.fr-role h3 { margin: 0 0 4px; font-size: 1rem; }
+.fr-role .iv-setup { margin: 8px 0 12px; }
+.fr-join { display: flex; gap: 8px; align-items: center; }
+.fr-join input { width: 9em; font-size: 1.1rem; letter-spacing: 0.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.fr-code { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; margin-bottom: 10px;
+  border: 1px dashed var(--border); border-radius: 10px; background: var(--inset); font-size: 0.9rem; }
+.fr-code:empty { display: none; }
+.fr-code small { flex-basis: 100%; color: var(--muted); }
+.fr-code-num { font-size: 1.5rem; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; color: var(--accent); }
+.fr-tabs { display: flex; margin-bottom: 10px; }
+.fr-tabs .seg-btn { flex: 1; }
+.fr-pane { margin-bottom: 12px; }
+.fr-sec { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); margin-bottom: 8px; }
+.fr-sec > summary { padding: 8px 12px; font-weight: 700; cursor: pointer; }
+.fr-sec > .fr-note { margin: 0 12px 6px; font-size: 0.82rem; color: var(--muted); }
+.fr-sec > .md { padding: 0 12px 10px; font-size: 0.88rem; }
+.fr-list { margin: 0; padding: 0 12px 10px; display: grid; gap: 5px; font-size: 0.9rem; }
+.fr-row { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; }
+.fr-row dt { color: var(--muted); font-weight: 600; }
+.fr-row dd { margin: 0; }
+@media (max-width: 480px) { .fr-row { grid-template-columns: 5.6em 1fr; gap: 6px; } }
+.fr-dx { border-color: var(--danger-border); }
+.fr-dx > summary { color: var(--danger-text); }
+.fr-ck-sec { margin: 14px 0 6px; font-size: 0.95rem; }
+.fr-ck-sec small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.fr-ck { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px;
+  margin-bottom: 6px; background: var(--panel); }
+.fr-ck.done { background: var(--inset); }
+.fr-ck-text { flex: 1; min-width: 0; font-size: 0.9rem; }
+.fr-ck-text small { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+.fr-pts { color: var(--muted); font-size: 0.78rem; }
+.fr-ck-btns { display: flex; gap: 4px; flex: none; }
+.fr-mk { min-width: 40px; min-height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+  color: var(--text); font-weight: 700; font-size: 0.95rem; cursor: pointer; }
+.fr-mk.mk-n { font-size: 0.72rem; font-weight: 600; }
+.fr-mk[aria-pressed="true"].mk-o { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.fr-mk[aria-pressed="true"].mk-p { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.fr-mk[aria-pressed="true"].mk-x { background: var(--danger-text); border-color: var(--danger-text); color: var(--on-accent); }
+.fr-mk[aria-pressed="true"].mk-n { background: var(--inset); border-color: var(--muted); color: var(--muted); }
+.fr-mk:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 480px) {
+  .fr-ck { padding: 7px 8px; gap: 6px; }
+  .fr-ck-btns { gap: 3px; }
+  .fr-mk { min-width: 38px; padding: 0 6px; }
+  .fr-mk.mk-n { font-size: 0.66rem; padding: 0 4px; }
+}
+.fr-fatal { margin: 12px 0 6px; }
+#frFatalReason { width: 100%; margin-bottom: 10px; }
+#frCheck .ivfield { max-width: none; }
+#frCheck textarea { width: 100%; }
+.fr-door-static { padding: 10px 12px; font-size: 0.95rem; }
+.fr-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.fr-sticky { position: sticky; bottom: 0; z-index: 5; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--panel);
+  border-top: 1px solid var(--border); }
+.fr-sticky .iv-timer { margin-left: 0; margin-right: auto; }
+#frSession .panel-header { flex-direction: row; align-items: center; }
+#frSession .panel-header h2 { flex: 1; min-width: 0; }
+.fr-big-timer { font-size: 1.15rem; }
+.door-page .container { max-width: 640px; }
+.door-page .fr-door-static { font-size: 1.05rem; }
+.door-page .iv-setup-row { margin: 10px 0; }
+.door-page a.brand { text-decoration: none; color: inherit; }
 /* 공부: 놓친 항목 복습 카드 (flashcards.js, study.js) */
 .st-setbar-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .fc-due { display: inline-block; min-width: 1.5em; padding: 0 5px; margin-left: 2px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; line-height: 1.5; text-align: center; }

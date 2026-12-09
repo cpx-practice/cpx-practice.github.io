@@ -23,6 +23,8 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname === "/medmantle" || url.pathname.startsWith("/medmantle/")) return;
   // 게임 화면 안의 다른 게임(/games/…)도 같은 이유로 건드리지 않는다 — iframe 이동도 navigate 라 "/" 저장본을 덮는다.
   if (url.pathname.startsWith("/games/")) return;
+  // 친구 연습의 학생 지시문 쪽(door.html)도 navigate 라 "/" 저장본을 덮는다. 인터넷 없이는 쓸 수 없는 쪽이라 건드리지 않는다.
+  if (url.pathname === "/door.html" || url.pathname === "/door") return;
 
   // 공부 자료는 서버 것을 먼저 받는다 — 저장본을 먼저 보여 주면 배포 직후 첫 방문에 옛 자료(새 카드 없음)가 보였다(2026-11-29).
   // 서버가 2.5초 안에 답하지 않거나 끊겨 있으면 저장본을 쓴다(약한 인터넷·오프라인).

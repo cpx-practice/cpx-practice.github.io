@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko" data-skin="a">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CPXpert 친구 연습 · 지시문</title>
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#0b7c86" />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="style.css" />
+<script>
+  try {
+    const t = localStorage.getItem("cpx-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="tokens.css" />
+<link rel="stylesheet" href="design.css" />
+</head>
+<!-- 친구 연습 채점 모드(2026-12-09)의 학생(의사 역) 기기 화면 — 방 코드로 지시문(이름·나이·활력징후)과 타이머만 본다.
+     로그인이 필요 없다. 환자 카드·진단은 이 화면으로 오지 않는다(워커 /interview/friend/door 는 지시문만 준다). -->
+<body class="door-page">
+  <header class="topbar">
+    <div class="brand-group">
+      <a class="brand" href="./">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect width="24" height="24" rx="6" fill="currentColor" />
+          <path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="var(--panel)" />
+        </svg>
+        CPXpert
+      </a>
+    </div>
+  </header>
+  <main class="container">
+    <div class="panel" id="dpJoin">
+      <h2>친구 연습 · 의사 역</h2>
+      <p class="hint">환자 역 친구 기기에 뜬 4자리 방 코드를 넣으세요. 지시문과 타이머만 보입니다.</p>
+      <form class="fr-join" id="dpForm">
+        <input type="text" id="dpCode" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="방 코드 4자리" autocomplete="off" />
+        <button type="submit" class="btn primary">지시문 열기</button>
+      </form>
+      <p class="err hidden" id="dpErr"></p>
+    </div>
+
+    <div class="panel hidden" id="dpDoor">
+      <div class="panel-header">
+        <h2>지시문</h2>
+        <span class="iv-timer fr-big-timer" id="dpTimer" role="timer" aria-live="off">0:00</span>
+      </div>
+      <div class="iv-door fr-door-static" id="dpDoorBody"></div>
+      <p class="hint">무엇 때문에 왔는지는 환자에게 직접 물어보세요. 진찰은 "○○ 진찰하겠습니다"라고 말하면 환자 역이 소견을 알려 줍니다.</p>
+      <div class="iv-setup-row">
+        <span class="iv-setup-label" id="dpLimitLabel">시간 제한</span>
+        <div class="iv-choice iv-choice-chips" role="radiogroup" aria-labelledby="dpLimitLabel" id="dpLimit">
+          <button type="button" role="radio" data-value="0" aria-checked="false">없음</button>
+          <button type="button" role="radio" data-value="10" aria-checked="false">10분</button>
+          <button type="button" role="radio" data-value="12" aria-checked="true">12분</button>
+          <button type="button" role="radio" data-value="15" aria-checked="false">15분</button>
+        </div>
+      </div>
+      <div class="fr-actions">
+        <button class="btn ghost" id="dpOther" type="button">다른 코드</button>
+        <button class="btn primary" id="dpStart" type="button">입실 (타이머 시작)</button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="door.js"></script>
+</body>
+</html>
