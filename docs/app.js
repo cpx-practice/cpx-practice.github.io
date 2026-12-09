@@ -63,6 +63,7 @@ import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
 import { initGameTab } from "./game.js";
+import { initFriendTab } from "./friend.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { TOPICS, matchTopic, hasNoPhysicalExam } from "./topics.js";
 import { downscaleImage, chunkText, joinChunks as joinImageChunks } from "./image.js";
@@ -161,6 +162,7 @@ const views = {
   pair: $("viewPair"), // 화면 이름은 "이용 방법"
   settings: $("viewSettings"),
   game: $("viewGame"),
+  friend: $("viewFriend"), // 친구 연습(관찰자 채점) — 홈·면담 시작 화면의 버튼으로 들어간다 (friend.js)
 };
 
 // 면담 탭은 가입(승인)된 계정 모두에게 열려 있고, 관리자가 계정 목록에서 끈 계정(aiInterview === false)에서만 숨긴다 (setInterviewTab).
@@ -204,6 +206,20 @@ function startInterviewOn(topicName) {
   }
   activateView("interview");
 }
+
+// 친구 연습(관찰자 채점, 2026-12-09) — 사람이 환자를 맡고 채점표를 누른다. AI 를 쓰지 않으므로 면담 탭이 꺼진 계정도 쓴다.
+const friendTab = initFriendTab({
+  db,
+  auth,
+  endpoint: INTERVIEW_ENDPOINT,
+  getRecords: () => currentRows,
+  canStudy: () => true,
+  onStudy(topicName, section) {
+    activateView("study");
+    studyTab.open(topicName, section);
+  },
+});
+$("btnIvFriend")?.addEventListener("click", () => activateView("friend"));
 
 // 홈 — 사이트를 열면 처음 보는 요약 화면 (home.js).
 // 게임 랭킹 저장소 — gameRanks/{게임}/scores/{uid}. 규칙은 firestore.rules 의 gameRanks, 화면은 gameRank.js.
@@ -276,6 +292,7 @@ function activateView(viewName, { push = true } = {}) {
   if (viewName === "home") homeTab.refresh();
   if (viewName === "study") studyTab.refresh();
   if (viewName === "game") gameTab.refresh();
+  if (viewName === "friend") friendTab?.refresh();
   if (push) history.pushState({ view: viewName }, "", `#${viewName}`);
 }
 
@@ -657,7 +674,7 @@ function openViewFromHash() {
   const name = location.hash.replace(/^#/, "");
   if (!name || !views[name]) return;
   const btn = document.querySelector(`.subtab[data-view="${name}"]`);
-  const viaSettings = name === "pair" || name === "report" || name === "game"; // 설정 바로가기·위쪽 게임 버튼으로만 들어가는 탭
+  const viaSettings = name === "pair" || name === "report" || name === "game" || name === "friend"; // 설정 바로가기·위쪽 게임 버튼으로만 들어가는 탭
   if (!btn || !btn.isConnected || (btn.classList.contains("hidden") && !viaSettings)) {
     history.replaceState(null, "", location.pathname);
     return;

@@ -69,8 +69,11 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       `<h2>연습</h2>` +
       (canIv
         ? `<div class="home-actions"><button type="button" class="btn primary" data-act="start-random">무작위로 면담 시작</button>` +
-          `<button type="button" class="btn ghost" data-act="goto" data-view="study">주제 보기</button></div>`
-        : `<p class="hint">면담 탭이 꺼진 계정입니다. 관리자에게 문의하세요.</p>`) +
+          `<button type="button" class="btn ghost" data-act="goto" data-view="study">주제 보기</button>` +
+          `<button type="button" class="btn ghost" data-act="goto" data-view="friend">친구와 연습</button></div>`
+        : // 친구 연습은 AI 를 쓰지 않아 면담 탭이 꺼진 계정에도 연다(2026-12-09).
+          `<p class="hint">AI 면담이 꺼진 계정입니다. 관리자에게 문의하세요.</p>` +
+          `<div class="home-actions"><button type="button" class="btn ghost" data-act="goto" data-view="friend">친구와 연습 (AI 없이)</button></div>`) +
       (canIv && exhausted
         ? `<p class="hint home-status">오늘 무료 면담을 다 썼습니다 · ${esc(reopenText(status.resetsAt).replace(" 다시 열립니다.", " 다시 열림"))}` +
           (usesOwnKey() ? "" : ` · 내 Gemini 무료 키로는 계속할 수 있습니다. <button type="button" class="btn-link" data-act="own-key">키 넣기</button>`) +

@@ -1,0 +1,106 @@
+// 친구 연습 채점 모드(2026-12-09) — 학생(의사 역) 기기 화면 door.html. 로그인 없이 방 코드로 지시문만 받는다.
+// 워커 /interview/friend/door 는 지시문(doorNote: 이름·나이·성별·동반·활력징후)만 준다 — 주제·진단·환자 카드는 오지 않는다.
+import { doorBodyHtml } from "./doorView.js";
+
+const ENDPOINT = "https://cpx-upload.raphael40402652.workers.dev"; // app.js INTERVIEW_ENDPOINT 와 같다
+const $ = (id) => document.getElementById(id);
+
+let limitMin = 12;
+let startedAt = 0;
+let tick = null;
+
+const clock = (sec) => {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+function paint() {
+  const el = $("dpTimer");
+  const lim = limitMin * 60;
+  if (!startedAt) {
+    el.textContent = lim ? clock(lim) : "0:00";
+    el.classList.remove("over", "warn");
+    return;
+  }
+  const sec = (Date.now() - startedAt) / 1000;
+  if (!lim) {
+    el.textContent = clock(sec);
+    return;
+  }
+  const left = lim - sec;
+  el.textContent = left >= 0 ? clock(left) : `+${clock(-left)}`;
+  el.classList.toggle("over", left < 0);
+  el.classList.toggle("warn", left >= 0 && left <= 120);
+}
+
+$("dpLimit").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-value]");
+  if (!b || startedAt) return;
+  limitMin = Number(b.dataset.value);
+  $("dpLimit").querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+  paint();
+});
+
+$("dpStart").addEventListener("click", () => {
+  if (startedAt) return;
+  startedAt = Date.now();
+  $("dpStart").disabled = true;
+  $("dpStart").textContent = "면담 중";
+  $("dpLimit").querySelectorAll("button").forEach((x) => (x.disabled = true));
+  clearInterval(tick);
+  tick = setInterval(paint, 1000);
+  paint();
+});
+
+$("dpOther").addEventListener("click", () => {
+  clearInterval(tick);
+  startedAt = 0;
+  history.replaceState(null, "", location.pathname);
+  $("dpDoor").classList.add("hidden");
+  $("dpJoin").classList.remove("hidden");
+  $("dpCode").value = "";
+  $("dpCode").focus();
+});
+
+async function open(code) {
+  const err = $("dpErr");
+  err.classList.add("hidden");
+  if (!/^\d{4}$/.test(code)) {
+    err.textContent = "방 코드는 숫자 4자리입니다.";
+    err.classList.remove("hidden");
+    return;
+  }
+  try {
+    const res = await fetch(ENDPOINT + "/interview/friend/door", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 404) throw new Error("그 코드의 방이 없습니다. 코드를 다시 확인해 주세요 (방은 3시간 뒤 사라집니다).");
+    if (res.status === 429) throw new Error("요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요.");
+    if (!res.ok || !data.door) throw new Error("지시문을 받지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    $("dpDoorBody").innerHTML = doorBodyHtml(data.door);
+    $("dpJoin").classList.add("hidden");
+    $("dpDoor").classList.remove("hidden");
+    $("dpStart").disabled = false;
+    $("dpStart").textContent = "입실 (타이머 시작)";
+    $("dpLimit").querySelectorAll("button").forEach((x) => (x.disabled = false));
+    history.replaceState(null, "", `${location.pathname}?c=${code}`);
+    paint();
+  } catch (e) {
+    err.textContent = e.message || String(e);
+    err.classList.remove("hidden");
+  }
+}
+
+$("dpForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  open($("dpCode").value.trim());
+});
+
+const code = new URLSearchParams(location.search).get("c");
+if (code) {
+  $("dpCode").value = code;
+  open(code.trim());
+}
