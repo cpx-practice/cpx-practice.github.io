@@ -430,3 +430,16 @@ test("친구 연습 기록 표시(aiModel)로 AI 채점 기록과 가른다", as
   assert.equal(isFriendRecord({ aiModel: "workers-ai/gemma" }), false);
   assert.equal(isFriendRecord(null), false);
 });
+
+test("나쁜 소식 전하기 ICE: 인식(어떻게 알고 계세요)·초대(어디까지 듣고 싶으세요)도 생각·기대로 본다", () => {
+  const marks = Object.fromEntries(["intro", "hpi", "ice", "redflag", "pmh", "safety", "consent", "vitals", "pe1", "pe2", "rapport", "order", "empathy", "summary", "language", "closing"].map((k) => [k, "O"]));
+  const talk = (lines) => lines.flatMap((t) => [{ role: "user", text: t }, { role: "assistant", text: "네." }]);
+  const said = ["안녕하세요, 저는 담당 의사 김철수입니다. 성함과 생년월일 확인해도 될까요?", "오늘 검사 결과에 대해 어떻게 알고 계세요?", "결과를 어느 정도까지 자세히 듣고 싶으세요?", "가장 걱정되시는 게 뭐예요?"];
+  const bad = { topic: "나쁜 소식 전하기", marks: { ...marks } };
+  const ch = auditMarks(bad, talk(said));
+  assert.ok(!ch.some((c) => /ICE/.test(c.label)), JSON.stringify(ch));
+  // 일반 주제는 그대로 — 인식·초대 말만으로는 생각·기대가 아니다
+  const ab = { topic: "복통", marks: { ...marks } };
+  const ch2 = auditMarks(ab, talk(said));
+  assert.ok(ch2.some((c) => /ICE/.test(c.label)), JSON.stringify(ch2));
+});

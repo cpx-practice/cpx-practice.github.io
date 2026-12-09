@@ -1253,7 +1253,10 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         return t.split("/").pop();
       };
       chatTitle.innerHTML =
-        "면담 중" + (examMode() ? ` <span class="iv-mode-chip">시험 모드</span>` : "") + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
+        "면담 중" +
+        // 모의고사 중이면 몇 번째 문제인지 — 2문제 연달아 하는데 지금이 몇 번째인지 보이지 않았다(2026-12-09 점검).
+        (mock && mock.total ? ` <span class="iv-mode-chip">모의고사 ${Math.min((mock.results || []).length + 1, mock.total)}/${mock.total}</span>` : "") +
+        (examMode() ? ` <span class="iv-mode-chip">시험 모드</span>` : "") + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
       showDoor(data.door);
       addTopicBar();
       ivStatus.textContent = "";
