@@ -4,7 +4,7 @@
 // 친구 둘(셋)이 의사·환자 역할극을 하고, 환자 역(또는 관찰자) 기기에서 공통 채점표 16칸을 눌러 채점한다. AI 는 쓰지 않는다.
 // 점수 계산은 AI 면담과 같은 scoring.js(scoreRecord)를 그대로 쓴다.
 import { escapeHtml as esc } from "./markdown.js";
-import { SECTIONS, scoreRecord } from "./scoring.js";
+import { SECTIONS, scoreRecord, FRIEND_MODEL } from "./scoring.js";
 
 // 해당없음(N)을 고를 수 있는 칸 — scoring.js NA_ALLOWED 와 같다(신체진찰만).
 export const NA_KEYS = new Set(["consent", "vitals", "pe1", "pe2"]);
@@ -122,7 +122,7 @@ export function durationText(sec) {
   return m ? `${m}분${s % 60 ? ` ${s % 60}초` : ""}` : `${s}초`;
 }
 
-export const FRIEND_MODEL = "friend/관찰자 채점";
+export { FRIEND_MODEL }; // 정의는 scoring.js(isFriendRecord 와 함께)
 
 /**
  * 채점 결과 — scoring.js 로 점수를 계산하고, 결과 창(evalCardHtml)과 기록(buildRecordDocs)에 넘길 값을 만든다.

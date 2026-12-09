@@ -55,6 +55,7 @@ const ASK = {
   closing: "면담을 어떻게 마무리해야 할까요?",
 };
 const BAD_NEWS_ASK = {
+  ice: "나쁜 소식 면담에서 환자의 생각·걱정·기대는 어떻게 확인할까요?",
   hpi: "소식을 전하기 전에 무엇을 확인하고, 소식은 어떻게 전해야 할까요?",
   redflag: "소식을 들은 환자의 감정에는 어떻게 반응해야 할까요?",
   pmh: "이 시나리오에서 꼭 설명해야 할 다음 단계는 무엇일까요?",
@@ -84,6 +85,18 @@ export const CRITERIA = {
   language: ["전문용어 대신 쉬운 말로 설명"],
   closing: ["더 궁금한 점이 있는지 묻기", "마무리 인사"],
 };
+
+// 나쁜 소식 전하기의 ICE — 칸과 배점은 공통과 같지만 묻는 말이 다르다("짚이는 원인"이 아니라 무엇을 알고 있는지·어디까지 듣고 싶은지).
+// 그래서 공통 ICE 카드에 섞지 않고 이 주제 카드로 따로 둔다(2026-12-09 점검).
+const BAD_NEWS_CRITERIA = {
+  ice: [
+    "Ideas — 지금 상황을 어떻게 알고 있는지 (\"검사 결과에 대해 어떻게 들으셨어요?\")",
+    "Concerns — 가장 걱정되는 것 (\"가장 걱정되시는 게 뭐예요?\")",
+    "Expectations — 어디까지 듣고 싶은지·오늘 바라는 것 (\"결과를 어느 정도까지 자세히 듣고 싶으세요?\")",
+    "학생이 묻고 답을 들어야 인정 — 환자가 먼저 말한 것은 물은 것이 아니다",
+  ],
+};
+const BAD_NEWS_OWN = new Set([...Object.keys(BAD_NEWS_LABELS), ...Object.keys(BAD_NEWS_CRITERIA)]);
 
 const MARK_RANK = { X: 2, "△": 1, O: 0 };
 const toMs = (ts) => (ts && typeof ts.toMillis === "function" ? ts.toMillis() : typeof ts === "number" ? ts : Date.parse(ts || "") || 0);
@@ -118,7 +131,7 @@ export function buildDeck(records) {
       if (!prev || MARK_RANK[m] > MARK_RANK[prev]) worst.set(ck, m);
     }
     for (const [ck, m] of worst) {
-      const specific = TOPIC_KEYS.has(ck) || (topic === BAD_NEWS && BAD_NEWS_LABELS[ck]);
+      const specific = TOPIC_KEYS.has(ck) || (topic === BAD_NEWS && BAD_NEWS_OWN.has(ck));
       const id = `${specific ? topic : "공통"}|${ck}`;
       let c = cards.get(id);
       if (!c) {
@@ -262,7 +275,7 @@ export function backHtml(card, data = {}) {
     }
   }
   // 3) 채점 기준 — 주제 가이드가 없을 때도 늘 보인다
-  const crit = !bad || !BAD_NEWS_SECTIONS[card.key] ? CRITERIA[card.key] : null;
+  const crit = (bad && BAD_NEWS_CRITERIA[card.key]) || (!bad || !BAD_NEWS_SECTIONS[card.key] ? CRITERIA[card.key] : null);
   if (crit) parts.push(`<div class="fc-sec fc-crit"><h4>채점 기준</h4><ul>${crit.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`);
   // 4) 그 면담의 임상추론 코칭 가운데 이 칸과 이어지는 것
   const coach = (data.coach || []).filter((r) => (COACH_FOR[card.key] || []).includes(r.label));

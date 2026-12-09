@@ -13,6 +13,7 @@ import { buildRecordDocs } from "./evalRecord.js";
 import { chunkText } from "./image.js";
 import { doorBodyHtml } from "./doorView.js";
 import { cardHtml, checklistHtml, markProgress, initialMarks, clock, friendResult, doorLink, FRIEND_MODEL } from "./friendView.js";
+import { isFriendRecord } from "./scoring.js";
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "cpx-friend-session";
@@ -291,7 +292,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
       seconds,
     });
     const topic = s.topic;
-    const records = getRecords ? getRecords() : null; // 저장 전 목록 — 지난번과 비교용
+    const records = getRecords ? getRecords().filter(isFriendRecord) : null; // 저장 전 목록 — 지난번 친구 연습과 비교(AI 채점과는 견주지 않는다)
     $("frResultBody").innerHTML =
       evalCardHtml({
         record,

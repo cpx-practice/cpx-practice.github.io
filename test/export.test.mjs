@@ -200,3 +200,46 @@ test("applyMarkChanges: 조정된 평가를 항목 줄에 반영하고 이유를
   assert.match(t, /\| 도입 \| △ \| 2\.5 \/ 5 \|/);
   assert.equal(applyMarkChanges(md, []), md);
 });
+
+// 2026-12-09 Gemini 두통 채점문: "항목 (O) - 근거" 형식, 이름도 "주호소 및 현병력"처럼 조금 다르다.
+const GEMINI_PAREN = [
+  "I. 병력청취",
+  "도입 (O) - 자기소개와 환자 확인을 거쳐 개방형 질문으로 시작함 (\"오늘 어디가 불편해서 오셨어요?\")",
+  "주호소 및 현병력 (O) - 3일 전 발병, 머리 전체가 깨질 듯 아픈 양상을 확인함",
+  "ICE (△) - 생각과 기대만 부분적으로 확인됨",
+  "Red Flag 및 감별진단 (O) - 발열, 목 뻣뻣함, 구토를 확인함",
+  "과거력 및 사회력 (O) - 과거병력, 복용약, 가족력을 파악함",
+  "Safety Netting (O) - 악화 시 재방문 안내를 포함함",
+  "II. 신체진찰",
+  "진찰 전 설명·동의 (O) - 사전에 알림",
+  "활력징후 확인 (O) - 지시문에 제시된 활력징후를 반영함",
+  "III. PPI (환자-의사 상호작용)",
+  "요약·확인 (X) - 요약 과정이 누락됨",
+  "",
+  "잘한 점",
+  "위험 신호를 빠짐없이 확인했습니다.",
+  "",
+  "개선점",
+  "걱정과 기대를 각각 물어보세요.",
+].join("\n");
+
+test("괄호 표시 뒤 줄표 형식(도입 (O) - 근거)도 항목으로 읽고, 이름이 조금 달라도 표의 칸과 맞춘다", () => {
+  const items = parseEvalItems(GEMINI_PAREN);
+  assert.equal(items.length, 9);
+  assert.equal(findReason(items, "주호소&현병력"), "3일 전 발병, 머리 전체가 깨질 듯 아픈 양상을 확인함");
+  assert.equal(findReason(items, "Red Flag/감별진단"), "발열, 목 뻣뻣함, 구토를 확인함");
+  assert.equal(findReason(items, "과거력·약물력·가족력·사회력"), "과거병력, 복용약, 가족력을 파악함");
+  assert.equal(findReason(items, "ICE (환자의 생각·걱정·기대)"), "생각과 기대만 부분적으로 확인됨");
+  assert.match(findReason(items, "도입"), /^자기소개와 환자 확인/);
+  const out = stripEvalItems(GEMINI_PAREN);
+  assert.ok(!/\((O|△|X)\)/.test(out), out); // 조정 전 표시가 든 원문 목록이 남지 않는다
+  assert.ok(!/병력청취|PPI/.test(out));
+  assert.match(out, /^잘한 점$/m);
+  assert.match(out, /^개선점$/m);
+});
+
+test("괄호 표시 형식에도 대화 확인 조정이 반영된다", () => {
+  const out = applyMarkChanges(GEMINI_PAREN, [{ label: "Safety Netting", from: "O", to: "△", reason: "필수 검사: 요추천자" }]);
+  assert.match(out, /Safety Netting: △ — 악화 시 재방문 안내를 포함함 \(대화 확인 조정: 필수 검사: 요추천자\)/);
+  assert.match(out, /^도입 \(O\) - /m); // 바꾸지 않은 줄은 원문 그대로
+});

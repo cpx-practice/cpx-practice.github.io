@@ -7,6 +7,12 @@
 //
 // 항목과 배점은 cpx-worker/src/interviewPrompt.js 의 CHECKLIST·MARK_KEYS 와 같아야 한다.
 
+// 친구 연습(사람이 채점) 기록 표시 — friend.js 가 기록의 aiModel 에 넣는다.
+// 2026-12-09 사용자 결정: 기록 탭·놓친 항목 카드엔 남기고, 점수 추이·주제별 점수·비교는 AI 채점 기록만으로 계산한다
+// (사람마다 채점 기준이 달라 AI 점수와 한 그래프에 섞이면 추이가 흔들린다).
+export const FRIEND_MODEL = "friend/관찰자 채점";
+export const isFriendRecord = (r) => !!r && r.aiModel === FRIEND_MODEL;
+
 export const SECTIONS = [
   {
     key: "history",

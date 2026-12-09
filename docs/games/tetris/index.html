@@ -24,6 +24,8 @@ canvas{display:block;margin:0 auto}
 #overlay h1{margin:0;font-size:22px}
 #ovBody{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
 #ovBody p{margin:0;color:var(--sub);font-size:12px;line-height:1.6}
+/* 폰에선 판(=오버레이) 폭이 150px 안팎이라 기본 단추(최소 120px, 좌우 18px)는 "친구와 대결"이 두 줄로 꺾였다(2026-12-09 점검) */
+#ovBody>button{white-space:nowrap;min-width:0;width:100%;max-width:160px;padding-left:10px;padding-right:10px}
 #ovBody .code{font-size:34px;font-weight:800;letter-spacing:.15em;color:var(--text)}
 #ovBody input{width:130px;padding:9px;font:inherit;font-size:22px;font-weight:700;text-align:center;letter-spacing:.15em;text-transform:uppercase;color:var(--text);background:#0a0d1a;border:1px solid var(--line);border-radius:10px;user-select:text;-webkit-user-select:text}
 button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;min-width:120px}
@@ -257,7 +259,9 @@ function hideOv(){$('overlay').style.display='none'}
 function showMenu(){
   state='menu';
   ov('테트리스',
-   '<p>← → 이동 · ↑ 회전<br>↓ 빨리 내리기 · Space 바로 떨어뜨리기</p>'+
+   (matchMedia('(pointer:coarse)').matches
+     ? '<p>◀ ▶ 이동 · ⟳ 또는 판 누르기 회전<br>▼ 빨리 내리기 · 판 아래로 쓸기 바로 떨어뜨리기</p>'
+     : '<p>← → 이동 · ↑ 회전<br>↓ 빨리 내리기 · Space 바로 떨어뜨리기</p>')+
    '<button data-act="solo">혼자 하기</button>'+
    '<button class="alt" data-act="versus">친구와 대결</button>');
 }
@@ -649,7 +653,7 @@ document.querySelectorAll('#pad button').forEach(b=>{
   });
   ['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,stop));
 });
-// 보드 탭 = 회전 / 위로 쓸기 = 바로 떨어뜨리기
+// 보드 탭 = 회전 / 아래로 쓸기 = 바로 떨어뜨리기
 let ts=null;
 board.addEventListener('pointerdown',e=>{ts={x:e.clientX,y:e.clientY}});
 board.addEventListener('pointerup',e=>{

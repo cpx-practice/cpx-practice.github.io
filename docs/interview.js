@@ -22,7 +22,7 @@ import { writeReport, reportErrorText } from "./reportId.js";
 import { escapeHtml as esc } from "./markdown.js";
 import { evalCardHtml, againHtml, mockNextHtml } from "./evalView.js";
 import { stripMetaNotes, looksLikeEvaluation, extractRecord, stripRecordBlock, buildTranscript, buildRecordDocs } from "./evalRecord.js";
-import { scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
+import { isFriendRecord, scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { EXAM_SETS } from "./examSets.js";
 import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
@@ -774,7 +774,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       scored,
       nextHtml,
       // 같은 주제를 전에 면담한 적이 있으면 그때와 견준다(관리자 기능 스위치 compare).
-      records: getRecords && getFeatures && getFeatures().compare ? getRecords() : null,
+      records: getRecords && getFeatures && getFeatures().compare ? getRecords().filter((r) => !isFriendRecord(r)) : null, // 친구 연습(사람 채점)과는 견주지 않는다
       canStudy: !!onStudy,
       timing,
       evidence,

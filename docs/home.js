@@ -3,7 +3,7 @@
 // 자료는 모두 이미 불러온 내 기록(getRecords)과 공부 자료 목록(study/index.json)에서 계산한다.
 import { escapeHtml } from "./markdown.js";
 import { matchTopic, hasNoPhysicalExam } from "./topics.js";
-import { weakItems } from "./scoring.js";
+import { weakItems, isFriendRecord } from "./scoring.js";
 import { fmtDateTime, reopenText } from "./export.js";
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +57,9 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
 
   function render() {
     const rows = (getRecords ? getRecords() : []).slice(); // 최신순으로 온다
-    const scored = rows.filter((r) => typeof r.totalScore === "number");
+    // 점수 추이·주제별 점수·추천은 AI 채점 기록만 — 친구 연습(사람 채점)은 연습 횟수(진도)와 최근 기록에만 넣는다.
+    const aiRows = rows.filter((r) => !isFriendRecord(r));
+    const scored = aiRows.filter((r) => typeof r.totalScore === "number");
     const canIv = canInterview ? canInterview() : false;
 
     // --- 시작 ---
@@ -89,7 +91,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       if (!t) continue;
       const cur = stats.get(t.name) || { count: 0, best: null, last: null };
       cur.count++;
-      if (typeof r.totalScore === "number") {
+      if (typeof r.totalScore === "number" && !isFriendRecord(r)) {
         if (cur.best === null || r.totalScore > cur.best) cur.best = r.totalScore;
         if (cur.last === null) cur.last = r.totalScore; // rows 는 최신순 — 처음 만난 것이 가장 최근
       }
@@ -155,7 +157,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       todo.push(`<li>가장 약한 영역 <b>${esc(name)}</b> — ${basis} 평균 득점 ${Math.round(v.ratio * 100)}%</li>`);
     }
     // 자주 깎이는 채점 항목 (항목별 표시를 저장하기 시작한 2026-11-24 이후 기록부터 센다)
-    const wi = weakItems(rows)[0];
+    const wi = weakItems(aiRows)[0];
     if (wi) {
       const t = wi.lastTopic && matchTopic(wi.lastTopic);
       todo.push(
@@ -203,7 +205,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       `<div class="panel-header"><h3>최근 기록</h3><button type="button" class="btn-link" data-act="goto" data-view="records">전체 기록</button></div>` +
       (latest.length
         ? `<ul class="home-recent">${latest
-            .map((r) => `<li><span class="home-when">${esc(fmtDateTime(r.createdAt))}</span><span class="home-topic">${esc(r.topic || "무작위")}</span>${chip(r.totalScore)}</li>`)
+            .map((r) => `<li><span class="home-when">${esc(fmtDateTime(r.createdAt))}</span><span class="home-topic">${esc(r.topic || "무작위")}${isFriendRecord(r) ? '<span class="pill">친구</span>' : ""}</span>${chip(r.totalScore)}</li>`)
             .join("")}</ul>`
         : `<p class="hint">기록 없음</p>`) +
       `</div>`;
