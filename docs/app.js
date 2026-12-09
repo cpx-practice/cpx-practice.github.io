@@ -180,9 +180,11 @@ const interviewTab = initInterviewTab({
   auth,
   endpoint: INTERVIEW_ENDPOINT,
   // 채점 결과 창의 "복습" 링크 — 공부 탭에서 같은 주제의 가이드 해당 부분을 연다. studyTab 은 아래에서 만들어지지만 클릭 때에만 쓴다.
+  // section "flash" 는 놓친 항목 복습 카드(flashcards.js)를 연다.
   onStudy(topicName, section) {
     activateView("study");
-    studyTab.open(topicName, section);
+    if (section === "flash") studyTab.openFlash();
+    else studyTab.open(topicName, section);
   },
   getRecords: () => currentRows,
   getFeatures: () => appConfig.features || {},
@@ -195,6 +197,12 @@ const studyTab = initStudyTab({
   // 주제 카드에 내 연습 횟수·최고 점수를 붙인다.
   getRecords: () => currentRows,
   onStartInterview: startInterviewOn,
+  // 복습 카드 뒷면의 "지난번 채점 근거"·코칭 — 그 기록의 채점 원문(recordDetails)을 기록 탭과 같은 캐시로 받는다.
+  loadEval: async (r) => {
+    const body = await loadBody(r);
+    return joinChunks(body.evaluationChunks, body.evaluationText);
+  },
+  getUid: () => auth.currentUser?.uid || "",
 });
 
 // 면담 탭으로 가서 주제를 골라 둔다. topicName 이 "" 이면 무작위.
@@ -260,6 +268,10 @@ const homeTab = initHomeTab({
   onStudy(topicName) {
     activateView("study");
     studyTab.open(topicName);
+  },
+  onFlash() {
+    activateView("study");
+    studyTab.openFlash();
   },
   goto: (view) => activateView(view),
   endpoint: INTERVIEW_ENDPOINT,

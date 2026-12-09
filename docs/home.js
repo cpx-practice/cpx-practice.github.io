@@ -25,7 +25,7 @@ function usesOwnKey() {
   }
 }
 
-export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet } = {}) {
+export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, onFlash, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet } = {}) {
   const body = $("homeBody");
   if (!body) return { refresh() {} };
   let topics = [];
@@ -164,6 +164,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
             ? ` · 최근 <b>${esc(t.name)}</b>에서 깎임 <button type="button" class="btn-link" data-act="study" data-topic="${esc(t.name)}">공부</button>` +
               (canIv ? ` · <button type="button" class="btn-link" data-act="start" data-topic="${esc(t.name)}">다시 면담</button>` : "")
             : "") +
+          ` · <button type="button" class="btn-link" data-act="flash">놓친 항목 카드</button>` +
           `</li>`
       );
     }
@@ -233,6 +234,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     if (act === "start-random") onStartInterview && onStartInterview("");
     else if (act === "start") onStartInterview && onStartInterview(el.dataset.topic);
     else if (act === "study") onStudy && onStudy(el.dataset.topic);
+    else if (act === "flash") onFlash && onFlash();
     else if (act === "goto") goto && goto(el.dataset.view);
     else if (act === "mock") onStartMock && onStartMock("icm", el.dataset.mode);
     else if (act === "mock-study") onStudySet && onStudySet("icm");

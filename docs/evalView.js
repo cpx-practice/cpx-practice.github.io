@@ -77,6 +77,7 @@ export const REVIEW_LINKS = {
 export function reviewHtml(scored, topic, canStudy) {
   if (!canStudy || !topic || topic === "무작위") return "";
   const missed = (scored?.rows || []).filter((r) => !r.subtotal && (r.mark === "X" || r.mark === "△") && REVIEW_LINKS[r.label]);
+  const anyMissed = (scored?.rows || []).some((r) => !r.subtotal && (r.mark === "X" || r.mark === "△"));
   const list = missed
     .map((r) => {
       const [sec, name] = REVIEW_LINKS[r.label];
@@ -88,7 +89,10 @@ export function reviewHtml(scored, topic, canStudy) {
     (list
       ? `<p class="hint">점수가 깎인 항목을 공부 탭의 「${esc(topic)}」 가이드에서 다시 볼 수 있습니다.</p><ul>${list}</ul>`
       : `<p class="hint">병력청취 항목은 잘 챙겼습니다. 「${esc(topic)}」 가이드로 다른 진단도 훑어보세요.</p>`) +
-    `<button type="button" class="btn small" data-study="">이 주제 공부하기</button></div>`
+    `<div class="iv-review-btns"><button type="button" class="btn small" data-study="">이 주제 공부하기</button>` +
+    // 놓친 항목(X·△)이 하나라도 있으면 복습 카드로 — 이번 면담에서 놓친 것도 카드에 바로 들어간다(flashcards.js).
+    (anyMissed ? `<button type="button" class="btn small" data-study="flash">놓친 항목 카드로 복습</button>` : "") +
+    `</div></div>`
   );
 }
 

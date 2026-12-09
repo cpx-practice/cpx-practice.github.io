@@ -2367,3 +2367,54 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .door-page .fr-door-static { font-size: 1.05rem; }
 .door-page .iv-setup-row { margin: 10px 0; }
 .door-page a.brand { text-decoration: none; color: inherit; }
+/* 공부: 놓친 항목 복습 카드 (flashcards.js, study.js) */
+.st-setbar-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.fc-due { display: inline-block; min-width: 1.5em; padding: 0 5px; margin-left: 2px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; line-height: 1.5; text-align: center; }
+.fc-progress { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 0.85rem; color: var(--muted); }
+.fc-track { flex: 1; height: 6px; border-radius: 999px; background: var(--inset); overflow: hidden; }
+.fc-track > span { display: block; height: 100%; background: var(--accent); }
+.fc-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.fc-card[data-fc-flip] { cursor: pointer; min-height: 170px; display: flex; flex-direction: column; justify-content: space-between; }
+.fc-card[data-fc-flip]:hover, .fc-card[data-fc-flip]:focus-visible { border-color: var(--accent); }
+.fc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.82rem; }
+.fc-scope { font-weight: 700; color: var(--accent); }
+.fc-meta .mk { font-weight: 700; }
+.fc-meta .hint { margin: 0; font-size: 0.8rem; }
+.fc-card .mk-p { color: var(--warn-text); }
+.fc-card .mk-x { color: var(--danger-text); }
+.fc-item { margin-top: 6px; font-size: 1.15rem; font-weight: 700; }
+.fc-ask { margin: 10px 0 0; font-size: 1rem; line-height: 1.55; }
+.fc-tap { margin: 14px 0 0; text-align: right; font-size: 0.8rem; }
+.fc-back { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); font-size: 0.9rem; }
+.fc-why { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: var(--warn-bg); border: 1px solid var(--warn-border); line-height: 1.55; overflow-wrap: anywhere; }
+.fc-why .tag, .fc-coach .tag { display: inline-block; margin-right: 4px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.fc-sec { margin: 10px 0 0; }
+.fc-sec h4 { margin: 0 0 4px; font-size: 0.88rem; }
+.fc-sec .hint { margin: 0 0 4px; font-size: 0.8rem; }
+.fc-sec ul { margin: 0; padding-left: 1.2em; }
+.fc-sec li { margin: 3px 0; line-height: 1.5; }
+.fc-qs li { list-style: none; margin-left: -1.2em; padding: 4px 0; border-top: 1px solid var(--inset); }
+.fc-qs li:first-child { border-top: 0; }
+.fc-q { display: block; font-weight: 600; }
+.fc-hint { display: block; font-size: 0.8rem; color: var(--muted); }
+.fc-say { font-weight: 600; margin: 2px 0; }
+.fc-steps { margin: 4px 0; font-size: 0.8rem; color: var(--muted); }
+.fc-crit { padding-top: 8px; border-top: 1px dashed var(--border); }
+.fc-coach { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 4px; background: var(--inset); line-height: 1.55; overflow-wrap: anywhere; }
+.fc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.fc-actions [data-fc-grade] { flex: 1 1 8em; min-height: 40px; }
+.fc-done { padding: 14px 16px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; }
+.fc-done .hint { margin: 4px 0 0; }
+.fc-list { margin-top: 12px; }
+.fc-table { width: 100%; font-size: 0.82rem; }
+.fc-table td:nth-child(3), .fc-table td:nth-child(4) { white-space: nowrap; }
+.iv-review-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 600px) {
+  .st-setbar { flex-wrap: wrap; }
+}
