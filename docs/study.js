@@ -3,6 +3,10 @@
 import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { matchTopic, normalizeTopic, TOPICS, TOPIC_GROUPS } from "./topics.js";
+import { buildDeck, dueCards, review, frontHtml, backHtml, nextText, cardLabel, INTERVALS } from "./flashcards.js";
+import { parseEvalItems, findReason } from "./export.js";
+import { splitCoaching } from "./coaching.js";
+import { SECTIONS } from "./scoring.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -330,10 +334,32 @@ const SECTION_TARGETS = {
   hpi: ["st-cat-B", "st-flow"],
   redflag: ["st-cat-D", "st-summary"],
   pmh: ["st-cat-E", "st-flow"],
+  safety: ["st-cat-G", "st-pitfalls", "st-flow"],
+  pe1: ["st-exams"],
   flow: ["st-script", "st-flow"],
 };
 
-export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}) {
+// 복습 카드 상태(상자 번호·다음 볼 날) — 이 브라우저에만, 계정별로 둔다.
+const FLASH_KEY = "cpx.flash.v1";
+function loadFlashState(uid) {
+  try {
+    return JSON.parse(localStorage.getItem(`${FLASH_KEY}.${uid || "anon"}`) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function saveFlashState(uid, st) {
+  try {
+    localStorage.setItem(`${FLASH_KEY}.${uid || "anon"}`, JSON.stringify(st));
+  } catch {
+    /* 저장 못 해도 이번 복습은 그대로 넘긴다 */
+  }
+}
+// 카드 칸 → 채점문 항목 이름(지난번 근거 찾기용). 핵심 진찰 수기는 1·2 둘 다 본다.
+const ITEM_LABELS = Object.fromEntries(SECTIONS.flatMap((s) => s.items.map(([k, l]) => [k, [l]])));
+ITEM_LABELS.pe1 = ["핵심 진찰 수기 1", "핵심 진찰 수기 2"];
+
+export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid } = {}) {
   const select = $("stTopic");
   const body = $("stBody");
   const startBtn = $("stStart");
@@ -388,6 +414,142 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       `<h3>진찰 방법 모음</h3><p class="hint">여러 주제에서 함께 쓰는 진찰의 순서와 말할 문장입니다. 기본 임상술기 지침을 바탕으로 정리했습니다.</p>` +
       (exams.length ? exams.map((e) => examCardHtml(e)).join("") : `<p class="hint">아직 준비된 카드가 없습니다.</p>`);
   }
+  // ---------- 놓친 항목 복습 카드 (flashcards.js) ----------
+  let flash = null; // { cards, queue, i, flipped, retried:Set, data:Map(card.id → 뒷면 자료), done }
+  const uid = () => (getUid ? getUid() : "") || "anon";
+  function flashEntryHtml() {
+    const cards = buildDeck(getRecords ? getRecords() : []);
+    if (!cards.length) return "";
+    const due = dueCards(cards, loadFlashState(uid())).length;
+    return `<button type="button" class="btn ghost small" data-flash>놓친 항목 카드${due ? ` <b class="fc-due">${due}</b>` : ""}</button>`;
+  }
+  function startFlash(all = false) {
+    current = null;
+    select.value = "";
+    $("stTopicWrap")?.classList.add("hidden");
+    startBtn?.classList.add("hidden");
+    const cards = buildDeck(getRecords ? getRecords() : []);
+    const st = loadFlashState(uid());
+    const queue = all ? cards.slice().sort((a, b) => b.misses - a.misses || b.lastMiss.at - a.lastMiss.at) : dueCards(cards, st);
+    flash = { cards, queue, i: 0, flipped: false, retried: new Set(), data: new Map(), done: 0 };
+    drawFlash();
+    window.scrollTo({ top: 0 });
+  }
+  function flashListHtml(cards, st) {
+    if (!cards.length) return "";
+    const rows = cards
+      .slice()
+      .sort((a, b) => b.misses - a.misses || (a.topic || "").localeCompare(b.topic || "", "ko"))
+      .map(
+        (c) =>
+          `<tr><td>${esc(c.topic || "공통")}</td><td>${esc(cardLabel(c))}</td><td>${c.misses}번</td><td>${esc(nextText(c, st))}</td></tr>`
+      )
+      .join("");
+    return (
+      `<details class="study-card fc-list"><summary>카드 전체 ${cards.length}장</summary>` +
+      `<div class="table-scroll"><table class="fc-table"><thead><tr><th>주제</th><th>항목</th><th>놓친 횟수</th><th>다음</th></tr></thead><tbody>${rows}</tbody></table></div></details>`
+    );
+  }
+  function drawFlash() {
+    if (!flash) return;
+    const { cards, queue, i, flipped } = flash;
+    const st = loadFlashState(uid());
+    const head =
+      `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
+      `<h3>놓친 항목 복습 카드</h3>` +
+      `<p class="hint">면담 채점에서 X·△를 받은 항목을 주제별로 모았습니다. 앞면을 보고 떠올린 뒤 카드를 눌러 확인하세요. ` +
+      `"알았어요"를 누르면 ${INTERVALS.slice(1, 4).join("일 → ")}일 … 간격으로 다시 나옵니다.</p>`;
+    if (!cards.length) {
+      const any = (getRecords ? getRecords() : []).some((r) => r && r.marks);
+      body.innerHTML =
+        head +
+        `<p class="empty">${any ? "놓친 항목이 없습니다. 지금까지 채점된 면담에서 모든 항목을 챙겼어요." : "아직 항목별로 채점된 면담이 없습니다. 면담을 끝내고 평가까지 받으면 놓친 항목이 여기에 모입니다."}</p>`;
+      return;
+    }
+    if (i >= queue.length) {
+      const left = dueCards(cards, st).length;
+      body.innerHTML =
+        head +
+        `<div class="fc-done"><b>${flash.done ? `${flash.done}장을 봤습니다.` : "오늘 볼 카드가 없습니다."}</b>` +
+        `<p class="hint">${left ? `아직 오늘 볼 카드가 ${left}장 남았습니다.` : "다음 카드는 정해진 날에 다시 나옵니다. 새로 놓친 항목이 생기면 바로 추가됩니다."}</p>` +
+        `<div class="fc-actions">${left ? `<button type="button" class="btn small primary" data-flash>이어서 보기</button>` : ""}` +
+        `<button type="button" class="btn small" data-flash-all>모든 카드 다시 보기</button></div></div>` +
+        flashListHtml(cards, st);
+      return;
+    }
+    const card = queue[i];
+    const data = flash.data.get(card.id);
+    const canStudy = card.topic && topics.some((t) => t.name === card.topic);
+    body.innerHTML =
+      head +
+      `<div class="fc-progress"><span>${i + 1} / ${queue.length}</span><span class="fc-track"><span style="width:${Math.round((i / queue.length) * 100)}%"></span></span></div>` +
+      `<div class="fc-card${flipped ? " flipped" : ""}"${flipped ? "" : ` data-fc-flip role="button" tabindex="0" aria-label="카드 뒤집기"`}>` +
+      `<div class="fc-front">${frontHtml(card)}</div>` +
+      (flipped ? `<div class="fc-back">${backHtml(card, data || { loading: true }) || `<p class="hint">이 항목은 정리된 자료가 없습니다.</p>`}</div>` : `<p class="fc-tap hint">떠올렸으면 눌러서 뒤집기</p>`) +
+      `</div>` +
+      `<div class="fc-actions">` +
+      (flipped
+        ? `<button type="button" class="btn small" data-fc-grade="0">다시 볼래요</button><button type="button" class="btn small primary" data-fc-grade="1">알았어요</button>` +
+          (canStudy ? `<button type="button" class="btn ghost small" data-fc-study>공부 탭에서 보기</button>` : "")
+        : `<button type="button" class="btn small primary" data-fc-flip>뒤집기</button>`) +
+      `</div>` +
+      flashListHtml(cards, st);
+    if (flipped && !data) loadBack(card);
+  }
+  // 뒷면 자료 — 주제 공부 자료·진찰 방법, 지난번 채점문의 근거와 코칭. 다 받으면 그 카드가 아직 떠 있을 때만 다시 그린다.
+  async function loadBack(card) {
+    const out = {};
+    const jobs = [];
+    if (card.topic) {
+      jobs.push(
+        loadIndex()
+          .then(() => {
+            const t = topics.find((x) => x.name === card.topic);
+            return t ? getTopic(t.key) : null;
+          })
+          .then(async (d) => {
+            if (!d) return;
+            out.study = d;
+            if (card.key === "pe1" && d.exams?.length) {
+              const all = await getExams();
+              out.exams = d.exams.map((k) => all.find((e) => e.key === k)).filter(Boolean);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+    const rec = (getRecords ? getRecords() : []).find((r) => r.id === card.lastMiss.recordId);
+    if (rec && loadEval) {
+      jobs.push(
+        Promise.resolve(loadEval(rec))
+          .then((text) => {
+            if (!text) return;
+            const items = parseEvalItems(text);
+            out.reason = (ITEM_LABELS[card.key] || []).map((l) => findReason(items, l)).filter(Boolean).join(" / ");
+            out.coach = splitCoaching(text).rows;
+          })
+          .catch(() => {})
+      );
+    }
+    await Promise.all(jobs);
+    if (!flash) return;
+    flash.data.set(card.id, out);
+    if (flash.queue[flash.i]?.id === card.id && flash.flipped) drawFlash();
+  }
+  function gradeFlash(knew) {
+    const card = flash.queue[flash.i];
+    saveFlashState(uid(), review(loadFlashState(uid()), card, knew));
+    // "다시 볼래요"는 이번 묶음 끝에 한 번 더 넣는다.
+    if (!knew && !flash.retried.has(card.id)) {
+      flash.retried.add(card.id);
+      flash.queue.push(card);
+    }
+    flash.done += 1;
+    flash.i += 1;
+    flash.flipped = false;
+    drawFlash();
+  }
+
   async function fetchIndex() {
     try {
       const res = await fetch("study/index.json", { cache: "no-cache" });
@@ -415,11 +577,12 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     startBtn?.classList.add("hidden");
     if (!key) {
       await loadIndex();
-      if (select.value) return; // 그새 주제를 골랐다
+      if (select.value || flash) return; // 그새 주제를 골랐거나 복습 카드를 열었다
       const set = setFilter && EXAM_SETS[setFilter];
       const shown = set ? set.topics.map((n) => topics.find((t) => t.name === n)).filter(Boolean) : topics;
       body.innerHTML = topics.length
-        ? `<div class="st-setbar"><span class="hint">주제를 고르거나, 여러 주제에 함께 쓰는 진찰 순서를 보세요.</span><button type="button" class="btn ghost small" data-exams>진찰 방법 모음</button></div>` +
+        ? `<div class="st-setbar"><span class="hint">주제를 고르거나, 여러 주제에 함께 쓰는 진찰 순서를 보세요.</span>` +
+          `<span class="st-setbar-btns">${flashEntryHtml()}<button type="button" class="btn ghost small" data-exams>진찰 방법 모음</button></span></div>` +
           (set
             ? `<div class="st-setbar"><b>${esc(set.label)} ${shown.length}개 주제</b>` +
               `<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></div>` +
@@ -495,6 +658,13 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     });
     body.querySelector(".tg-search-empty")?.classList.toggle("hidden", shown > 0);
   });
+  body.addEventListener("keydown", (e) => {
+    if (flash && (e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".fc-card[data-fc-flip]")) {
+      e.preventDefault();
+      flash.flipped = true;
+      drawFlash();
+    }
+  });
   body.addEventListener("pointerover", prefetch);
   body.addEventListener("touchstart", prefetch, { passive: true });
   body.addEventListener("click", (e) => {
@@ -538,7 +708,21 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
       setFilter = null;
       show("");
     }
+    if (e.target.closest("[data-flash]")) startFlash(false);
+    if (e.target.closest("[data-flash-all]")) startFlash(true);
+    if (flash && e.target.closest("[data-fc-flip]")) {
+      flash.flipped = true;
+      drawFlash();
+    }
+    const grade = flash && e.target.closest("[data-fc-grade]");
+    if (grade) gradeFlash(grade.dataset.fcGrade === "1");
+    if (flash && e.target.closest("[data-fc-study]")) {
+      const card = flash.queue[flash.i];
+      flash = null;
+      openTopic(card.topic, card.key);
+    }
     if (e.target.closest("#stBack")) {
+      flash = null;
       select.value = "";
       show("");
     }
@@ -567,19 +751,27 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords } = {}
     // 면담 결과 창의 "복습" 링크가 부른다 — 주제 이름(카드의 topic)으로 주제를 고르고, 가이드의 해당 부분으로 내려간다.
     // section: 채점 항목 쪽 이름(hpi·redflag·pmh) 또는 가이드 부분 이름(summary·compare·pitfalls).
     // 면담 순서(script) 가이드면 해당 카테고리로, 아직 예전 흐름 표인 주제면 흐름 표·한눈에 보기로 간다. 가이드가 없으면 맨 위.
-    async open(topicName, section) {
-      await loadIndex();
-      const opt = [...select.options].find((o) => o.dataset.name === topicName);
-      if (!opt) return;
-      select.value = opt.value;
-      await show(opt.value);
-      const target = (SECTION_TARGETS[section] || [`st-${section}`]).map((id) => $(id)).find(Boolean);
-      if (!target) return;
-      // 부드러운 스크롤은 결과 창을 닫고 탭을 바꾸는 중에 끊겨 제자리에 머무는 일이 있었다 — 한 프레임 뒤 바로 옮긴다.
-      await new Promise((r) => setTimeout(r, 0)); // requestAnimationFrame 은 창이 가려져 있으면 멈춘다
-      target.scrollIntoView({ block: "start" });
-      target.classList.add("st-flash");
-      setTimeout(() => target.classList.remove("st-flash"), 2000);
+    open: (topicName, section) => openTopic(topicName, section),
+    // 놓친 항목 복습 카드 — 결과 창 "복습하기"와 홈의 "카드로 복습"이 부른다.
+    openFlash() {
+      loadIndex();
+      startFlash(false);
     },
   };
+
+  async function openTopic(topicName, section) {
+    flash = null;
+    await loadIndex();
+    const opt = [...select.options].find((o) => o.dataset.name === topicName);
+    if (!opt) return;
+    select.value = opt.value;
+    await show(opt.value);
+    const target = (SECTION_TARGETS[section] || [`st-${section}`]).map((id) => $(id)).find(Boolean);
+    if (!target) return;
+    // 부드러운 스크롤은 결과 창을 닫고 탭을 바꾸는 중에 끊겨 제자리에 머무는 일이 있었다 — 한 프레임 뒤 바로 옮긴다.
+    await new Promise((r) => setTimeout(r, 0)); // requestAnimationFrame 은 창이 가려져 있으면 멈춘다
+    target.scrollIntoView({ block: "start" });
+    target.classList.add("st-flash");
+    setTimeout(() => target.classList.remove("st-flash"), 2000);
+  }
 }
