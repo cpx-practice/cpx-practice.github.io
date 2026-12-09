@@ -138,3 +138,18 @@ test("결과 창 복습하기 칸 — 놓친 항목이 있으면 복습 카드 �
   const clean = scoreRecord({ topic: "복통", marks: all("O") });
   assert.doesNotMatch(reviewHtml(clean, "복통", true), /data-study="flash"/);
 });
+
+test("나쁜 소식 전하기의 ICE 는 공통 ICE 와 따로, 이 주제 기준으로 보여 준다", () => {
+  const deck = buildDeck([
+    rec("a", "두통", 1, { ...all("O"), ice: "X" }),
+    rec("b", BAD_NEWS, 2, { ...all("O"), consent: "N", vitals: "N", pe1: "N", pe2: "N", ice: "△" }),
+  ]);
+  assert.deepEqual(deck.map((c) => c.id).sort(), [`${BAD_NEWS}|ice`, "공통|ice"].sort());
+  const bad = deck.find((c) => c.topic === BAD_NEWS);
+  assert.match(frontHtml(bad), /나쁜 소식 면담에서 환자의 생각·걱정·기대/);
+  const back = backHtml(bad, {});
+  assert.match(back, /어느 정도까지 자세히 듣고 싶으세요/);
+  assert.ok(!/짚이는 원인/.test(back));
+  const common = deck.find((c) => c.id === "공통|ice");
+  assert.match(backHtml(common, {}), /짚이는 원인/);
+});

@@ -55,6 +55,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 import { renderAnalytics } from "./analytics.js";
+import { isFriendRecord } from "./scoring.js";
 import { initAdminUsage } from "./adminUsage.js";
 import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./adminRecords.js";
 import { initInterviewTab, redFlagQuestions } from "./interview.js";
@@ -635,8 +636,8 @@ onAuthStateChanged(auth, async (user) => {
   whoName.textContent = user.displayName || user.email;
   $("setWho").textContent = user.displayName ? `${user.displayName} · ${user.email}` : user.email || "";
 
-  profile = await loadProfile(user);
-  appConfig = await loadAppConfig();
+  // 프로필과 앱 설정은 서로 기다릴 필요가 없다 — 차례로 읽으면 서버 왕복이 한 번 더 늘어 홈이 그만큼 늦게 떴다(2026-12-09 점검).
+  [profile, appConfig] = await Promise.all([loadProfile(user), loadAppConfig()]);
 
   const isAdmin = user.uid === OWNER_UID;
   const blocked = !isAdmin && appConfig.requireApproval && profile.approved !== true;
@@ -759,7 +760,8 @@ function refreshViews() {
 // 분석 탭은 필터를 타지 않는다 — 전체 기록으로 그린다.
 // 회차별 "면담 보기" 는 기록 탭과 같은 상세 모달을 쓰므로 여는 함수를 넘겨준다.
 function drawAnalytics() {
-  renderAnalytics(currentRows, { onOpenRecord: openDetail, onDeleteRecord: deleteRecord });
+  // 분석(점수 추이·주제별 점수)은 AI 채점 기록만 — 친구 연습은 기록 목록에서 본다(2026-12-09 사용자 결정).
+  renderAnalytics(currentRows.filter((r) => !isFriendRecord(r)), { onOpenRecord: openDetail, onDeleteRecord: deleteRecord });
 }
 
 // ---------- 검색 · 필터 · 정렬 ----------
@@ -894,9 +896,11 @@ function renderRecords(rows, { resetPaging = false } = {}) {
 
   recordTable.classList.remove("hidden");
 
-  const scored = rows.filter((r) => typeof r.totalScore === "number");
+  // 평균은 AI 채점 기록만. 친구 연습(사람 채점)은 주제별 횟수만 따로 적는다.
+  const scored = rows.filter((r) => typeof r.totalScore === "number" && !isFriendRecord(r));
+  renderFriendSummary(rows);
   avgScore.textContent = scored.length
-    ? `${filtered ? "선택 범위 " : ""}평균 총점: ${(
+    ? `${filtered ? "선택 범위 " : ""}평균 총점${rows.length > scored.length && rows.some(isFriendRecord) ? "(AI 채점)" : ""}: ${(
         scored.reduce((s, r) => s + r.totalScore, 0) / scored.length
       ).toFixed(1)}점`
     : "";
@@ -925,7 +929,7 @@ function renderRecords(rows, { resetPaging = false } = {}) {
     // 총평은 한 줄로 자르고 누르면 펼친다. 삭제는 실수로 누르지 않게 작고 흐린 글자 버튼으로 뒤에 둔다.
     tr.innerHTML = `
       <td data-label="날짜">${fmtDateTime(r.createdAt)}</td>
-      <td data-label="주제">${escapeHtml(r.topic || "")}${r.source === "plugin" ? '<span class="pill">자동</span>' : ""}${r.source === "manual" ? '<span class="pill">링크</span>' : ""}</td>
+      <td data-label="주제">${escapeHtml(r.topic || "")}${r.source === "plugin" ? '<span class="pill">자동</span>' : ""}${r.source === "manual" ? '<span class="pill">링크</span>' : ""}${isFriendRecord(r) ? '<span class="pill">친구</span>' : ""}</td>
       <td data-label="총점" class="score">${chip(r.totalScore)}</td>
       <td data-label="병력 /60">${dash(r.historyScore)}</td>
       <td data-label="진찰 /20">${hasNoPhysicalExam(r.topic) ? '<span class="na">해당없음</span>' : dash(r.peScore)}</td>
@@ -939,6 +943,31 @@ function renderRecords(rows, { resetPaging = false } = {}) {
     tr.querySelector(".js-del").addEventListener("click", () => deleteRecord(r.id));
     recordBody.appendChild(tr);
   }
+}
+
+// 친구 연습 횟수 — 주제별로 "가슴통증 2회 · 복통 1회". 점수 통계에는 넣지 않으니 연습량은 여기서 본다.
+// 옛 HTML 이 캐시에 남아 자리가 없으면 표 위에 만들어 붙인다.
+function renderFriendSummary(rows) {
+  let el = $("friendSummary");
+  if (!el) {
+    const head = avgScore?.closest(".panel-header");
+    if (!head) return;
+    el = document.createElement("p");
+    el.id = "friendSummary";
+    el.className = "hint friend-summary";
+    head.insertAdjacentElement("afterend", el);
+  }
+  const by = new Map();
+  for (const r of rows || []) {
+    if (!isFriendRecord(r)) continue;
+    const name = matchTopic(r.topic)?.name || r.topic || "무작위";
+    by.set(name, (by.get(name) || 0) + 1);
+  }
+  const n = [...by.values()].reduce((s, v) => s + v, 0);
+  el.classList.toggle("hidden", n === 0);
+  el.textContent = n
+    ? `친구 연습 ${n}회 — ${[...by.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t} ${c}회`).join(" · ")} (사람이 채점해 평균·분석에는 넣지 않습니다)`
+    : "";
 }
 
 // label 은 분석 탭에서 넘어온 "가슴통증 · 2026-08-29 · 78점" 같은 설명이다.

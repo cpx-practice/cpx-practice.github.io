@@ -2418,3 +2418,14 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 @media (max-width: 600px) {
   .st-setbar { flex-wrap: wrap; }
 }
+
+/* 결과 카드 안쪽 여백 맞춤(2026-12-09 점검) — 경고 상자·코칭·복습하기는 좌우 16px 안쪽인데
+   다시 하기 단추·지난번 비교·걸린 시간·점수 표만 카드 가장자리에 붙어 있었다. */
+.iv-eval-card > .iv-next,
+.iv-eval-card > .iv-compare,
+.iv-eval-card > .iv-mock-summary,
+.iv-eval-card > .iv-time,
+.iv-eval-card > .iv-score-filter { margin-left: 16px; margin-right: 16px; }
+.iv-eval-card > .iv-score { width: calc(100% - 32px); margin-left: 16px; margin-right: 16px; }
+/* 기록 탭 — 친구 연습 주제별 횟수(평균·분석에는 안 들어감) */
+.friend-summary { margin: -4px 0 10px; }

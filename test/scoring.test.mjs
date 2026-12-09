@@ -421,3 +421,12 @@ test("의식장애는 체중 변화 질문을 요구하지 않는다", () => {
   const changes = auditMarks(record, [u(base[0]), u("언제 발견하셨어요?")]);
   assert.ok(!changes.some((c) => /체중/.test(c.reason)));
 });
+
+test("친구 연습 기록 표시(aiModel)로 AI 채점 기록과 가른다", async () => {
+  const { isFriendRecord, FRIEND_MODEL } = await import("../docs/scoring.js");
+  const { FRIEND_MODEL: fromView } = await import("../docs/friendView.js");
+  assert.equal(fromView, FRIEND_MODEL); // 기록을 쓰는 쪽과 가르는 쪽이 같은 값
+  assert.equal(isFriendRecord({ aiModel: FRIEND_MODEL }), true);
+  assert.equal(isFriendRecord({ aiModel: "workers-ai/gemma" }), false);
+  assert.equal(isFriendRecord(null), false);
+});

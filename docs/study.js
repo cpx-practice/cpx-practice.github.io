@@ -6,7 +6,7 @@ import { matchTopic, normalizeTopic, TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { buildDeck, dueCards, review, frontHtml, backHtml, nextText, cardLabel, INTERVALS } from "./flashcards.js";
 import { parseEvalItems, findReason } from "./export.js";
 import { splitCoaching } from "./coaching.js";
-import { SECTIONS } from "./scoring.js";
+import { SECTIONS, isFriendRecord } from "./scoring.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -248,7 +248,8 @@ function practiceByTopic(rows) {
     if (!t) continue;
     const cur = by.get(t.name) || { count: 0, best: null };
     cur.count++;
-    if (typeof r.totalScore === "number" && (cur.best === null || r.totalScore > cur.best)) cur.best = r.totalScore;
+    // 최고 점수는 AI 채점 기록만(친구 연습은 횟수에만 센다).
+    if (typeof r.totalScore === "number" && !isFriendRecord(r) && (cur.best === null || r.totalScore > cur.best)) cur.best = r.totalScore;
     by.set(t.name, cur);
   }
   return by;

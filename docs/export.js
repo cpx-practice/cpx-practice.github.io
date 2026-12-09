@@ -66,7 +66,8 @@ const MARK_WORD = { O: "O", "△": "△", X: "X", N: "해당없음", 해당없�
 // 근거는 모델이 "(근거)" 로도, "| 근거" · "— 근거" · "- 근거" · ": 근거" 로도 쓴다 (실제로 형식이 바뀐 적이 있다).
 // 앞의 것은 3번, 뒤의 것은 4번 그룹이다. 읽을 때는 commentOf 로 둘 중 있는 쪽을 쓴다.
 // "1. 도입 (O): 근거" 처럼 표시를 괄호로 이름 뒤에 붙인 형식(나쁜 소식 채점문에서 나왔다, 2026-12-04) — "도입: O — 근거"로 바꿔 같은 규칙으로 읽는다.
-const PAREN_MARK_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[(（]\s*(O|△|X|N)\s*[)）]\s*[:：]\s*(.*)$/;
+// "도입 (O) - 근거"·"주호소 및 현병력 (△) — 근거" 처럼 괄호 표시 뒤에 줄표로 근거를 잇는 형식(2026-12-09 Gemini 두통)도 같이 읽는다.
+const PAREN_MARK_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[(（]\s*(O|△|X|N)\s*[)）]\s*(?:[:：]|\s[-—–]\s|[—–])\s*(.*)$/;
 // "- intro: △ \"성함…\"라고 물었으나 …" 처럼 표시 뒤에 구분 기호 없이 근거가 바로 오는 형식(2026-12-07 나쁜 소식).
 const SPACE_MARK_LINE = /^\s*(?:\d+[.)]\s+|[-*•]\s+)?(.{1,60}?)\s*[:：]\s*(O|△|X|N)\s+(?!→|->)(\S.*)$/;
 const normItemLine = (line) => {
@@ -101,6 +102,15 @@ function lookupItem(label) {
       if (norm(clean).startsWith(base)) return { key, pts, label: clean };
     }
   }
+  // 모델이 이름을 조금 바꿔 쓴 경우("주호소 및 현병력", "Red Flag 및 감별진단", "과거력 및 사회력", 2026-12-09 Gemini):
+  // 이음 기호(및 & / · ,)를 빼고 비교하고, 그래도 안 맞으면 첫 낱말(주호소·과거력…)이 하나의 항목과만 같을 때 그 항목으로 본다.
+  const loose = (t) => norm(t).replace(/및|[&/·,，ㆍ]/g, "");
+  const first = (t) => norm(t.split(/\s*(?:및|[&/·,，ㆍ(（])\s*/)[0]);
+  const all = SECTIONS.flatMap((sec) => sec.items);
+  for (const [key, name, pts] of all) if (loose(clean).startsWith(loose(name.split(" (")[0]))) return { key, pts, label: clean };
+  const head = first(clean);
+  const same = head.length >= 2 ? all.filter(([, name]) => first(name) === head) : [];
+  if (same.length === 1) return { key: same[0][0], pts: same[0][2], label: clean };
   const m = label.match(/[(（]\s*(\d+)\s*점\s*[)）]/);
   return { key: null, pts: m ? Number(m[1]) : null, label: clean };
 }
@@ -149,11 +159,13 @@ export function applyMarkChanges(md, changes) {
   }
   return String(md || "")
     .split("\n")
-    .map((line) => {
+    .map((raw) => {
+      // "도입 (O) - 근거" 같은 다른 형식도 "도입: O — 근거" 로 고쳐 읽어, 조정한 표시가 원문 목록에도 반영되게 한다.
+      const line = normItemLine(raw);
       const m = ITEM_LINE.exec(line);
-      if (!m) return line;
+      if (!m) return raw;
       const c = byKey.get(lookupItem(m[1]).key);
-      if (!c) return line;
+      if (!c) return raw;
       const note = `대화 확인 조정: ${c.reason}`;
       let out = line.replace(/([:：]\s*\**\s*)(O|△|X|N|해당없음)/, `$1${c.to}`);
       // 근거가 "(…)" 로 감싸진 형식이면 닫는 괄호 앞에, 아니면 끝에 붙인다.
@@ -169,7 +181,9 @@ export function parseEvalItems(md) {
   const out = [];
   for (const line of itemLines(md)) {
     const m = ITEM_LINE.exec(line);
-    if (m) out.push({ label: lookupItem(m[1]).label, mark: m[2], comment: commentOf(m) });
+    if (!m) continue;
+    const info = lookupItem(m[1]);
+    out.push({ label: info.label, key: info.key, mark: m[2], comment: commentOf(m) });
   }
   return out;
 }
@@ -212,7 +226,10 @@ export function stripEvalItems(md) {
 export function findReason(items, rowLabel) {
   const norm = (t) => String(t).replace(/\s+/g, "");
   const base = norm(String(rowLabel).split(" (")[0]);
+  // 이름이 달라도 같은 채점 칸으로 읽힌 줄이면 그 근거다("주호소 및 현병력" ↔ "주호소&현병력").
+  const rowKey = lookupItem(String(rowLabel)).key;
   const hits = items.filter((it) => {
+    if (rowKey && it.key === rowKey) return true;
     const l = norm(it.label.split(" (")[0]);
     return l.startsWith(base) || base.startsWith(l);
   });
