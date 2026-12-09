@@ -769,6 +769,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     await show(opt.value);
     const target = (SECTION_TARGETS[section] || [`st-${section}`]).map((id) => $(id)).find(Boolean);
     if (!target) return;
+    if (target.tagName === "DETAILS") target.open = true; // 채점 기준(st-rubric) 같은 접힌 칸은 펼쳐서 보여 준다
     // 부드러운 스크롤은 결과 창을 닫고 탭을 바꾸는 중에 끊겨 제자리에 머무는 일이 있었다 — 한 프레임 뒤 바로 옮긴다.
     await new Promise((r) => setTimeout(r, 0)); // requestAnimationFrame 은 창이 가려져 있으면 멈춘다
     target.scrollIntoView({ block: "start" });

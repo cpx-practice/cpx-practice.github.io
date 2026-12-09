@@ -2,7 +2,7 @@
 // 버튼 동작(data-again·data-study·data-mock-*)은 interview.js 가 결과 창에 이벤트를 걸어 처리한다.
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
 import { findReason, parseEvalItems, stripEvalItems } from "./export.js";
-import { fatalReason, missedRequired, compareWithPrevious, weakItems, scoreRecord } from "./scoring.js";
+import { fatalReason, missedRequired, compareWithPrevious, weakItems, scoreRecord, BAD_NEWS, BAD_NEWS_LABELS } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
@@ -14,7 +14,10 @@ export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 // 점수 표 하나에 항목·평가·점수와 채점문의 근거를 합친다. 근거는 항목 이름 아래 작은 글씨로 붙는다.
 // evidence(evidence.js itemEvidence)가 있으면 그 항목에서 학생이 실제로 한 말을 근거 아래에 붙인다.
 // 만점(O)·해당없음 줄은 "full" 로 표시해 두고, 위의 "놓친 항목만" 버튼이 표에 only-missed 를 붙이면 그 줄만 숨긴다.
-export function scoreTableHtml(scored, items = [], evidence = null) {
+// 나쁜 소식 전하기인지 — 결과 창·기록 상세에서 칸 이름·복습 링크·문구를 SPIKES 쪽으로 바꾼다.
+const isBadNewsTopic = (topic) => String(topic || "").trim() === BAD_NEWS || matchTopic(topic)?.name === BAD_NEWS;
+
+export function scoreTableHtml(scored, items = [], evidence = null, { badNews = false } = {}) {
   if (!scored) return "";
   let section = "";
   const body = scored.rows
@@ -22,11 +25,13 @@ export function scoreTableHtml(scored, items = [], evidence = null) {
       if (r.subtotal) return `<tr class="sub"><td>${esc(r.section)} 소계</td><td></td><td>${r.got} / ${r.pts}</td></tr>`;
       const head = r.section !== section ? `<tr class="sec"><th colspan="3">${esc(r.section)}</th></tr>` : "";
       section = r.section;
-      const why = findReason(items, r.label);
+      const why = findReason(items, r.label, r.key);
+      // 나쁜 소식 전하기는 공통 칸 넷을 SPIKES 항목으로 채점한다 — "주호소&현병력" 대신 그 이름으로(친구 연습 채점표와 같게).
+      const label = (badNews && BAD_NEWS_LABELS[r.key]) || r.label;
       const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(r.label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
@@ -76,19 +81,24 @@ export const REVIEW_LINKS = {
 };
 export function reviewHtml(scored, topic, canStudy) {
   if (!canStudy || !topic || topic === "무작위") return "";
-  const missed = (scored?.rows || []).filter((r) => !r.subtotal && (r.mark === "X" || r.mark === "△") && REVIEW_LINKS[r.label]);
+  const bad = isBadNewsTopic(topic);
+  // 나쁜 소식 전하기 가이드에는 현병력·위험 신호 칸이 없다 — 깎인 SPIKES 칸은 그 주제의 채점 기준으로 보낸다.
+  const linkOf = (r) => (bad ? (BAD_NEWS_LABELS[r.key] ? [BAD_NEWS_LABELS[r.key], "rubric", "채점 기준"] : null) : REVIEW_LINKS[r.label] ? [r.label, ...REVIEW_LINKS[r.label]] : null);
+  const missed = (scored?.rows || []).filter((r) => !r.subtotal && (r.mark === "X" || r.mark === "△") && linkOf(r));
   const anyMissed = (scored?.rows || []).some((r) => !r.subtotal && (r.mark === "X" || r.mark === "△"));
   const list = missed
     .map((r) => {
-      const [sec, name] = REVIEW_LINKS[r.label];
-      return `<li><span class="mk ${MARK_CLASS[r.mark]}">${esc(r.mark)}</span> ${esc(r.label)} → <button type="button" class="linklike" data-study="${sec}">${esc(name)} 보기</button></li>`;
+      const [label, sec, name] = linkOf(r);
+      return `<li><span class="mk ${MARK_CLASS[r.mark]}">${esc(r.mark)}</span> ${esc(label)} → <button type="button" class="linklike" data-study="${sec}">${esc(name)} 보기</button></li>`;
     })
     .join("");
   return (
     `<div class="iv-review"><div class="iv-review-head">복습하기</div>` +
     (list
       ? `<p class="hint">점수가 깎인 항목을 공부 탭의 「${esc(topic)}」 가이드에서 다시 볼 수 있습니다.</p><ul>${list}</ul>`
-      : `<p class="hint">병력청취 항목은 잘 챙겼습니다. 「${esc(topic)}」 가이드로 다른 진단도 훑어보세요.</p>`) +
+      : bad
+        ? `<p class="hint">SPIKES 항목은 잘 챙겼습니다. 「${esc(topic)}」 가이드로 다른 시나리오도 훑어보세요.</p>`
+        : `<p class="hint">병력청취 항목은 잘 챙겼습니다. 「${esc(topic)}」 가이드로 다른 진단도 훑어보세요.</p>`) +
     `<div class="iv-review-btns"><button type="button" class="btn small" data-study="">이 주제 공부하기</button>` +
     // 놓친 항목(X·△)이 하나라도 있으면 복습 카드로 — 이번 면담에서 놓친 것도 카드에 바로 들어간다(flashcards.js).
     (anyMissed ? `<button type="button" class="btn small" data-study="flash">놓친 항목 카드로 복습</button>` : "") +
@@ -140,6 +150,17 @@ export function againHtml(topic, canAgain) {
         </div>`;
 }
 
+// "II 항목은 모두 N으로 처리함", "신체진찰은 해당없음(N)으로 처리" 같은 채점 처리 메모 줄.
+const META_NOTE = /^\s*(?:[-*•]\s*)?[^\n]{0,40}(?:II|신체\s*진찰)[^\n]{0,20}(?:항목|칸)?[^\n]{0,20}(?:N|해당\s*없음)\)?\s*(?:으로|로)\s*처리(?:함|했|합니다|하였)?[^\n]{0,30}$/;
+export function dropMetaNotes(md) {
+  return String(md || "")
+    .split("\n")
+    .filter((l) => !META_NOTE.test(l))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 const FATAL_PREFIX = "미흡 사유:";
 const MISSED_PREFIX = "빠지거나 어긋난 필수 검사:";
 const startsWith = (l, p) => l.trim().replace(/^\*\*|\*\*$/g, "").startsWith(p);
@@ -174,7 +195,9 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const trimmed = dropLeadLines(body, [FATAL_PREFIX, MISSED_PREFIX]);
   // "임상추론 코칭"(감별진단·검사·처치·설명)은 채점문에서 떼어 점수 표 아래 상자로 그린다(coaching.js).
   const coach = splitCoaching(trimmed);
-  const narrative = items.length >= 2 ? stripEvalItems(coach.rest) : coach.rest;
+  const bad = isBadNewsTopic(topic || record.topic);
+  // 모델이 채점문에 남기는 처리 메모("진찰 없이 평가가 들어왔으므로 II 항목은 모두 N으로 처리함")는 학생에게 뜻이 없다 — 걷는다.
+  const narrative = dropMetaNotes(items.length >= 2 ? stripEvalItems(coach.rest) : coach.rest);
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
@@ -182,12 +205,12 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
           <span class="score">${esc(total)}</span>
         </div>
         ${fatalText ? `<div class="iv-eval-fatal">${FATAL_PREFIX} ${esc(fatalText)}</div>` : ""}
-        ${missedText ? `<div class="iv-eval-missed">${MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
+        ${missedText ? `<div class="iv-eval-missed">${bad ? "빠지거나 어긋난 필수 내용:" : MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}
-        ${scoreTableHtml(scored, items, evidence)}
+        ${scoreTableHtml(scored, items, evidence, { badNews: bad })}
         ${coachingHtml(coach.rows)}
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>

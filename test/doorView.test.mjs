@@ -49,3 +49,11 @@ test("접었을 때 활력징후 줄은 짧게, 값이 없으면 빈 문자열",
   assert.equal(vitalsShort({ sbp: 150, dbp: 90, hr: 88, rr: 18, temp: 36.8 }), "혈압 150/90 · 맥박 88 · 호흡 18 · 체온 36.8℃");
   assert.equal(vitalsShort(undefined), "");
 });
+
+test("산소포화도가 있으면 활력징후 줄에 붙는다", async () => {
+  const { vitalsText, vitalsShort } = await import("../docs/doorView.js");
+  const v = { sbp: 128, dbp: 72, hr: 112, rr: 26, temp: 36.9, spo2: 92 };
+  assert.match(vitalsText(v), /산소포화도 92%$/);
+  assert.match(vitalsShort(v), /SpO2 92%$/);
+  assert.ok(!/산소/.test(vitalsText({ sbp: 1, dbp: 1, hr: 1, rr: 1, temp: 36 })));
+});

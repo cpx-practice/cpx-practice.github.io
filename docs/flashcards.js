@@ -3,7 +3,7 @@
 // 화면·Firestore 를 모르는 순수 함수만 둔다(test/flashcards.test.mjs). 화면은 study.js 의 복습 카드 화면,
 // 복습 상태(상자 번호·다음 볼 날)는 이 브라우저의 localStorage 에만 둔다 — Firestore 규칙은 바꾸지 않는다.
 import { escapeHtml as esc } from "./markdown.js";
-import { SECTIONS, cleanMarks } from "./scoring.js";
+import { SECTIONS, cleanMarks, BAD_NEWS_LABELS } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -16,12 +16,7 @@ export const BAD_NEWS = "나쁜 소식 전하기";
 const LABELS = Object.fromEntries(SECTIONS.flatMap((s) => s.items.map(([k, l]) => [k, l])));
 LABELS.pe1 = "핵심 진찰 수기";
 // 나쁜 소식 전하기는 공통 칸 넷을 SPIKES 항목으로 채점한다(워커 BAD_NEWS_CHECKLIST, scoring.js).
-const BAD_NEWS_LABELS = {
-  hpi: "준비·인식 확인과 소식 전달",
-  redflag: "감정 반응",
-  pmh: "시나리오별 핵심 내용",
-  safety: "마무리",
-};
+// 이름은 scoring.js BAD_NEWS_LABELS (결과 창 점수표와 같게).
 // 공부 자료 채점표(checklist)에서 그 칸에 해당하는 소제목 — 나쁜 소식 전하기는 면담 순서 가이드가 없어 이걸 뒷면에 쓴다.
 const BAD_NEWS_SECTIONS = { hpi: ["A", "B"], redflag: ["C"], pmh: ["D"], safety: ["E"] };
 

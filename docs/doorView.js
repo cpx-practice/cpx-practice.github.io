@@ -22,6 +22,8 @@ export function vitalsText(v) {
   if (v.hr != null) parts.push(`맥박 ${v.hr}회/분`);
   if (v.rr != null) parts.push(`호흡 ${v.rr}회/분`);
   if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
+  // 산소포화도는 시나리오에 있을 때만 워커가 싣는다(2026-12-09 — 평가 보정이 보는 값과 학생이 보는 값을 맞춤).
+  if (v.spo2 != null) parts.push(`산소포화도 ${v.spo2}%`);
   return parts.join(" · ");
 }
 
@@ -33,6 +35,7 @@ export function vitalsShort(v) {
   if (v.hr != null) parts.push(`맥박 ${v.hr}`);
   if (v.rr != null) parts.push(`호흡 ${v.rr}`);
   if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
+  if (v.spo2 != null) parts.push(`SpO2 ${v.spo2}%`);
   return parts.join(" · ");
 }
 

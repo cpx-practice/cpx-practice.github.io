@@ -95,3 +95,37 @@ test("결과 창: 걸린 시간 줄은 채점문에서 빼고 막대로 그린�
   // timing 이 없으면(예전 화면 흐름) 채점문 그대로
   assert.match(evalCardHtml({ record: {}, mdText: line, scored: null, nextHtml: "" }), /걸린 시간: 병력청취/);
 });
+
+test("나쁜 소식 전하기 결과: SPIKES 칸 이름·채점 기준 링크·'필수 내용'·처리 메모 걷기", async () => {
+  const { evalCardHtml, reviewHtml, dropMetaNotes } = await import("../docs/evalView.js");
+  const { scoreRecord } = await import("../docs/scoring.js");
+  const marks = Object.fromEntries(["intro", "hpi", "ice", "redflag", "pmh", "safety", "consent", "vitals", "pe1", "pe2", "rapport", "order", "empathy", "summary", "language", "closing"].map((k) => [k, "O"]));
+  Object.assign(marks, { hpi: "△", pmh: "X", consent: "N", vitals: "N", pe1: "N", pe2: "N" });
+  const record = { topic: "나쁜 소식 전하기", marks, total: 70, grade: "보통", missedRequired: "호스피스 설명" };
+  const scored = scoreRecord(record);
+  const md = [
+    "1. 도입: O (자기소개)",
+    "2. [hpi] A. 준비와 인식 확인 + B. 소식 전달: △ (예고 문장 없이 바로 통보)",
+    "3. ICE: O (걱정)",
+    "4. [redflag] C. 감정 반응: O (침묵을 기다림)",
+    "5. [pmh] D. 시나리오별 핵심 내용: X (호스피스 설명 없음)",
+    "진찰 없이 평가가 들어왔으므로 II 항목은 모두 N으로 처리함.",
+    "",
+    "잘한 점",
+    "- 침묵을 기다렸다",
+  ].join("\n");
+  const html = evalCardHtml({ record, mdText: md, topic: "나쁜 소식 전하기", scored, nextHtml: "", records: null, canStudy: true });
+  assert.match(html, /준비·인식 확인과 소식 전달/);
+  assert.match(html, /예고 문장 없이 바로 통보/); // 근거는 칸 키로 붙는다
+  assert.match(html, /시나리오별 핵심 내용/);
+  assert.ok(!/주호소&amp;현병력|주호소&현병력/.test(html));
+  assert.match(html, /빠지거나 어긋난 필수 내용:/);
+  assert.ok(!/N으로 처리함/.test(html));
+  assert.match(html, /data-study="rubric">채점 기준 보기/);
+  assert.ok(!/현병력 질문 보기/.test(html));
+  // 다른 주제는 그대로
+  const r2 = reviewHtml(scoreRecord({ topic: "복통", marks: { ...marks, consent: "O", vitals: "O", pe1: "O", pe2: "O" } }), "복통", true);
+  assert.match(r2, /현병력 질문 보기/);
+  assert.equal(dropMetaNotes("가\n신체진찰은 해당없음(N)으로 처리\n나"), "가\n나");
+  assert.equal(dropMetaNotes("II. 신체진찰 소계"), "II. 신체진찰 소계");
+});

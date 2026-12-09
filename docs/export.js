@@ -223,11 +223,11 @@ export function stripEvalItems(md) {
 }
 
 // 점수 표의 항목 이름("ICE (환자의 생각·걱정·기대)")에 맞는 근거를 찾는다. 채점문은 "ICE" 처럼 짧게 쓴다.
-export function findReason(items, rowLabel) {
+export function findReason(items, rowLabel, rowKey0 = null) {
   const norm = (t) => String(t).replace(/\s+/g, "");
   const base = norm(String(rowLabel).split(" (")[0]);
   // 이름이 달라도 같은 채점 칸으로 읽힌 줄이면 그 근거다("주호소 및 현병력" ↔ "주호소&현병력").
-  const rowKey = lookupItem(String(rowLabel)).key;
+  const rowKey = rowKey0 || lookupItem(String(rowLabel)).key;
   const hits = items.filter((it) => {
     if (rowKey && it.key === rowKey) return true;
     const l = norm(it.label.split(" (")[0]);
