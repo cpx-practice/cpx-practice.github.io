@@ -6,6 +6,7 @@ import { fatalReason, missedRequired, compareWithPrevious, weakItems, scoreRecor
 import { matchTopic } from "./topics.js";
 import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
+import { splitCoaching, coachingHtml } from "./coaching.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
@@ -167,7 +168,9 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const fatalText = record.fatal ? fatalReason(record) : leadLine(body, FATAL_PREFIX);
   const missedText = missedRequired(record) || leadLine(body, MISSED_PREFIX);
   const trimmed = dropLeadLines(body, [FATAL_PREFIX, MISSED_PREFIX]);
-  const narrative = items.length >= 2 ? stripEvalItems(trimmed) : trimmed;
+  // "임상추론 코칭"(감별진단·검사·처치·설명)은 채점문에서 떼어 점수 표 아래 상자로 그린다(coaching.js).
+  const coach = splitCoaching(trimmed);
+  const narrative = items.length >= 2 ? stripEvalItems(coach.rest) : coach.rest;
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
@@ -181,6 +184,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}
         ${scoreTableHtml(scored, items, evidence)}
+        ${coachingHtml(coach.rows)}
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
       </div>`;

@@ -1812,6 +1812,25 @@ html { scrollbar-gutter: stable; }
 .study-table thead th { border-radius: 0; }
 .matrix-table tbody th { white-space: nowrap; }
 
+/* 채점 결과 → 임상추론 코칭 (coaching.js) */
+.iv-coach {
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+.iv-coach-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 6px; }
+.iv-coach-head .hint { font-size: 0.75rem; }
+.iv-coach-row { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--border); }
+.iv-coach-head + .iv-coach-row { border-top: 0; }
+.iv-coach-label { font-weight: 700; color: var(--accent); }
+.iv-coach-text { line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .iv-coach-row { grid-template-columns: 1fr; gap: 2px; }
+}
+
 /* 채점 결과 → 공부 탭 복습 링크 */
 .iv-review {
   margin: 0 16px 12px;
