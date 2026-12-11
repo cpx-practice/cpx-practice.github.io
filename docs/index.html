@@ -61,7 +61,6 @@
 <link rel="modulepreload" href="topics.js" />
 <link rel="modulepreload" href="voice.js" />
 <link rel="modulepreload" href="chime.js" />
-<link rel="modulepreload" href="dxGuess.js" />
 </head>
 <body>
   <header class="topbar">
@@ -865,7 +864,7 @@
   </div>
 
   <!-- 면담 중·직후 오류 제보 — 면담은 전체 화면이라 오류 제보 탭이 가려지므로 여기서 바로 보낸다 -->
-  <!-- 평가 확인 — 잘못 눌러 면담이 끝나지 않게 한 번 묻고, 원하면 "내가 생각한 진단"을 적는다(결과 창에서 실제 진단과 비교). -->
+  <!-- 평가 확인 — 잘못 눌러 면담이 끝나지 않게 한 번 묻는다(2026-12-08 UX 평가). -->
   <div id="ivEvalBackdrop" class="backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ivEvalTitle">
     <div class="modal iv-eval-ask">
       <div class="modal-head">
@@ -873,10 +872,6 @@
       </div>
       <form class="modal-body" id="ivEvalForm">
         <p class="hint">평가를 받으면 이 면담이 끝나고 채점이 시작됩니다.</p>
-        <label class="ivfield" id="ivGuessWrap">
-          내가 생각한 진단 <span class="hint">(선택 · 점수에는 들어가지 않아요)</span>
-          <input type="text" id="ivGuess" maxlength="200" autocomplete="off" placeholder="예: 양성 발작성 두위 현훈, 전정신경염" />
-        </label>
         <div class="iv-eval-ask-btns">
           <button type="button" class="btn" id="btnEvalCancel">계속 면담</button>
           <button type="submit" class="btn primary">평가 받기</button>

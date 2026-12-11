@@ -7,7 +7,6 @@ import { matchTopic } from "./topics.js";
 import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
 import { splitCoaching, coachingHtml } from "./coaching.js";
-import { parseDxGuess, stripDxGuess, dxGuessHtml } from "./dxGuess.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
@@ -214,9 +213,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const total = typeof record.total === "number" ? `${record.total} / 100` : "";
   const items = scored ? parseEvalItems(mdText) : [];
   // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
-  // "내가 생각한 진단:"·"이 케이스의 진단:" 줄도 기록 탭용 — 결과 창에서는 상자로(dxGuess.js).
-  const dxGuess = parseDxGuess(mdText);
-  const body = stripDxGuess(timing ? stripTimingLine(mdText) : mdText);
+  const body = timing ? stripTimingLine(mdText) : mdText;
   // "미흡 사유:"·"빠지거나 어긋난 필수 검사:" 줄은 채점문 맨 앞에도 붙어 있어(기록 탭용) 위의 상자와 두 번 나왔다 — 상자로만 보인다.
   // 기록 탭에서 다시 열 때는 record 에 이 값이 없으니 채점문 줄에서 꺼내 상자를 그린다.
   const fatalText = record.fatal ? fatalReason(record) : leadLine(body, FATAL_PREFIX);
@@ -236,7 +233,6 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${fatalText ? `<div class="iv-eval-fatal">${FATAL_PREFIX} ${esc(fatalText)}</div>` : ""}
         ${missedText ? `<div class="iv-eval-missed">${bad ? "빠지거나 어긋난 필수 내용:" : MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
-        ${dxGuessHtml(dxGuess)}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}

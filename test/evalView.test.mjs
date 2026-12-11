@@ -129,3 +129,11 @@ test("나쁜 소식 전하기 결과: SPIKES 칸 이름·채점 기준 링크·'
   assert.equal(dropMetaNotes("가\n신체진찰은 해당없음(N)으로 처리\n나"), "가\n나");
   assert.equal(dropMetaNotes("II. 신체진찰 소계"), "II. 신체진찰 소계");
 });
+
+test("근거 속 보정 메모는 떼어 '자동 확인' 줄로 (2026-12-11)", async () => {
+  const { splitAuditNotes } = await import("../docs/evalView.js");
+  assert.deepEqual(splitAuditNotes('걱정: "뇌 문제"; 대화 확인 조정: 생각(원인) 질문 없음'), { text: '걱정: "뇌 문제"', notes: ["생각(원인) 질문 없음"] });
+  assert.deepEqual(splitAuditNotes("야간 기침을 확인했다. (대화 확인 조정: 체중 변화 질문 없음)"), { text: "야간 기침을 확인했다.", notes: ["체중 변화 질문 없음"] });
+  assert.equal(splitAuditNotes("모두 수행 · 인용한 말이 대화에 없어 뺌").text, "모두 수행");
+  assert.deepEqual(splitAuditNotes("지시문 활용"), { text: "지시문 활용", notes: [] });
+});
