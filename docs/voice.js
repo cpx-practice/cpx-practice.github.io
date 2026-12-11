@@ -59,6 +59,43 @@ export function speakableText(text) {
     .trim();
 }
 
+// 환자 답을 문장 단위로 나눈다 — 고품질 목소리는 첫 문장부터 만들어 바로 읽고, 나머지는 읽는 동안 만든다.
+// 문장 끝 부호 뒤 띄어쓰기에서만 자르니 "37.8도" 같은 수는 갈라지지 않는다. "네." 같은 짧은 조각은 뒤 문장과 붙인다.
+export function speechChunks(text, min = 8) {
+  const out = [];
+  for (const p of String(text || "").split(/(?<=[.?!…~])\s+/).map((x) => x.trim()).filter(Boolean)) {
+    if (out.length && out[out.length - 1].length < min) out[out.length - 1] += " " + p;
+    else out.push(p);
+  }
+  return out;
+}
+
+// 음성 인식이 자주 틀리게 받아 적는 진찰·검사 말을 바로잡는다 — 채점 확인(scoring.js)이 진찰 말을 알아보고,
+// 학생이 입력창에서 덜 고치게. 띄어쓰기가 갈라진 낱말과 소리 나는 대로 적힌 영어 약어만 고친다.
+const TERM_FIXES = [
+  [/롬\s+버그|롬버\s+그|롬\s*베르크/g, "롬버그"],
+  [/딕스\s*-?\s*홀\s*-?\s*파이크/g, "딕스-홀파이크"],
+  [/바빈\s+스키|바빈스\s+키/g, "바빈스키"],
+  [/반발\s+통/g, "반발통"],
+  [/(?<![가-힣])압\s+통(?=[이을은도과와]|\s|$)/g, "압통"],
+  [/(?<![가-힣])(청|촉|타|시)\s+진(?=[을를이은도하할해]|\s|$)/g, "$1진"],
+  [/심\s+전도/g, "심전도"],
+  [/내\s+시경/g, "내시경"],
+  [/초\s+음파/g, "초음파"],
+  [/갑상\s+선/g, "갑상선"],
+  [/림프\s+절/g, "림프절"],
+  [/생년\s+월일/g, "생년월일"],
+  [/엑스\s+레이/g, "엑스레이"],
+  [/(?<![가-힣a-z])(?:씨\s*티|시티)(?=\s*(?:를|도|촬영|검사|찍|사진))/gi, "CT"],
+  [/엠\s*알\s*아이/g, "MRI"],
+  [/(?<![가-힣a-z])이\s*씨\s*지(?![가-힣])/gi, "ECG"],
+];
+export function fixMedTerms(text) {
+  let t = String(text || "");
+  for (const [re, to] of TERM_FIXES) t = t.replace(re, to);
+  return t;
+}
+
 // 브라우저는 목소리의 성별을 알려 주지 않는다 — 알려진 한국어 목소리 이름으로 가른다.
 //   Windows·Edge: Heami·SunHi·JiMin·SeoHyeon·SoonBok·YuJin(여) / InJoon·Hyunsu·BongJin·GookMin(남)
 //   크롬: "Google 한국의"(여) · 애플: Yuna·Sora·Suhyun·Narae(여) / Minsu·Jian(남)
@@ -213,28 +250,67 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     }
   }
   let synthChain = Promise.resolve(); // 모델은 한 번에 한 문장만 — 겹쳐 돌리면 뒤의 것이 실패한다
-  async function speakNeural(t, seq) {
+  // 문장마다 만들어 바로 읽는다 — 첫 문장을 읽는 동안 다음 문장을 만든다(답이 길어도 첫 소리가 빨리 나게).
+  async function speakNeural(parts, seq) {
     const prev = synthChain;
     let release;
     synthChain = new Promise((r) => (release = r));
-    try {
-      await prev;
-      if (seq !== speakSeq) return; // 기다리는 사이 다음 말이 왔다 — 만들 필요 없음
-      const r = await synthNeural(t, neuralVoice || pickNeuralVoice(speaker), neuralRate);
-      // 답 하나에 몇 초씩 걸리는 기기면 두 번째부터는 기기 목소리로 읽는다.
-      if (r.genSec > 2.5 && r.genSec > r.audioSec * 0.6 && ++slowHits >= 2) {
-        writeFlag(SLOW_KEY, true);
-        note("이 기기에서는 고품질 목소리가 느려 기본 목소리로 읽습니다");
+    const queue = []; // 만들어 두고 아직 안 읽은 문장 [{ blob, i }]
+    let made = 0;
+    let playing = false;
+    let fallbackFrom = -1; // 이 문장부터는 기기 목소리로 읽는다(실패했을 때)
+    let failedAt = -1; // 이 문장을 만들지 못했다 — 앞의 것을 다 읽으면 여기부터 기기 목소리로
+    let slowCounted = false;
+    const live = () => seq === speakSeq && fallbackFrom < 0;
+    const toDevice = (i) => {
+      if (seq !== speakSeq || fallbackFrom >= 0) return;
+      fallbackFrom = i;
+      queue.length = 0;
+      speakDevice(parts.slice(i));
+    };
+    const playNext = () => {
+      if (!live()) return;
+      const item = queue.shift();
+      if (!item) {
+        playing = false;
+        if (failedAt >= 0) toDevice(failedAt);
+        else if (made >= parts.length) finishSpeech();
+        return;
       }
-      if (seq !== speakSeq) return; // 그사이 학생이 다음 말을 보냈다
+      playing = true;
       audio = audio || new Audio();
       if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
-      audio.src = URL.createObjectURL(r.blob);
-      audio.onended = finishSpeech;
-      await audio.play();
+      audio.src = URL.createObjectURL(item.blob);
+      audio.onended = playNext;
+      audio.play().catch((err) => {
+        console.warn("고품질 목소리 재생 실패", err);
+        playing = false;
+        toDevice(item.i);
+      });
+    };
+    try {
+      await prev;
+      for (let i = 0; i < parts.length; i++) {
+        if (!live()) return; // 기다리는 사이 다음 말이 왔다 — 만들 필요 없음
+        const r = await synthNeural(parts[i], neuralVoice || pickNeuralVoice(speaker), neuralRate);
+        // 문장을 읽는 속도보다 만드는 데 더 걸리는 기기면 두 번째 답부터는 기기 목소리로 읽는다.
+        if (!slowCounted && r.genSec > 1.5 && r.genSec > r.audioSec * 0.6) {
+          slowCounted = true;
+          if (++slowHits >= 2) {
+            writeFlag(SLOW_KEY, true);
+            note("이 기기에서는 고품질 목소리가 느려 기본 목소리로 읽습니다");
+          }
+        }
+        if (!live()) return; // 그사이 학생이 다음 말을 보냈다
+        queue.push({ blob: r.blob, i });
+        made = i + 1;
+        if (!playing) playNext();
+      }
     } catch (err) {
-      console.warn("고품질 목소리 재생 실패", err);
-      if (seq === speakSeq) speakDevice(t);
+      console.warn("고품질 목소리 만들기 실패", err);
+      // 이미 만든 문장은 읽고, 못 만든 문장부터 기기 목소리로.
+      failedAt = made;
+      if (!playing) playNext();
     } finally {
       release();
     }
@@ -249,24 +325,29 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
   function speak(text) {
     finishSpeech();
     if (!ttsOn) return Promise.resolve();
-    const t = speakableText(text);
-    if (!t) return Promise.resolve();
+    const parts = speechChunks(speakableText(text));
+    if (!parts.length) return Promise.resolve();
     stopSpeaking();
     const done = new Promise((r) => (speechDone = r));
-    if (neuralUsable() && neuralState() === "ready") speakNeural(t, speakSeq);
-    else speakDevice(t);
+    if (neuralUsable() && neuralState() === "ready") speakNeural(parts, speakSeq);
+    else speakDevice(parts);
     return done;
   }
-  function speakDevice(t) {
-    if (!synth || !tone) return finishSpeech();
-    const u = new SpeechSynthesisUtterance(t);
-    u.voice = tone.voice;
-    u.lang = tone.voice.lang;
-    u.pitch = tone.pitch;
-    u.rate = tone.rate;
-    u.onend = finishSpeech;
-    u.onerror = finishSpeech;
-    synth.speak(u);
+  // 기기 목소리 — 문장마다 따로 넣는다(크롬은 긴 글 하나를 15초쯤에서 끊는다). 마지막 문장이 끝나면 다 읽은 것.
+  function speakDevice(parts) {
+    if (!synth || !tone || !parts.length) return finishSpeech();
+    parts.forEach((t, i) => {
+      const u = new SpeechSynthesisUtterance(t);
+      u.voice = tone.voice;
+      u.lang = tone.voice.lang;
+      u.pitch = tone.pitch;
+      u.rate = tone.rate;
+      if (i === parts.length - 1) {
+        u.onend = finishSpeech;
+        u.onerror = finishSpeech;
+      }
+      synth.speak(u);
+    });
   }
 
   // ---------------- 음성 인식 ----------------
@@ -303,7 +384,13 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       handsFree = handsToggle.checked;
       writeFlag(HANDS_KEY, handsFree);
       if (handsFree) {
-        status("말로만 면담을 켰습니다. 말을 마치고 잠시 조용하면 자동으로 보냅니다.");
+        // 말로만 면담은 환자 답도 귀로 듣는 것 — 환자 목소리가 꺼져 있으면 함께 켠다(누른 순간이라 아이폰에서도 소리가 열린다).
+        const withTts = ttsToggle && !ttsOn && ttsWrap && !ttsWrap.classList.contains("hidden");
+        if (withTts) {
+          ttsToggle.checked = true;
+          ttsToggle.dispatchEvent(new Event("change"));
+        }
+        status(withTts ? "말로만 면담을 켰습니다. 환자 목소리도 켰습니다. 말을 마치고 잠시 조용하면 자동으로 보냅니다." : "말로만 면담을 켰습니다. 말을 마치고 잠시 조용하면 자동으로 보냅니다.");
         wantListen = true;
         restarts = 0;
         if (!listening) startListening(); // 누른 순간에 켜야 아이폰에서도 마이크가 열린다
@@ -337,7 +424,7 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     rec.onresult = (e) => {
       let text = "";
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-      input.value = (base + text).replace(/\s+/g, " ").trimStart();
+      input.value = fixMedTerms((base + text).replace(/\s+/g, " ").trimStart());
       if (handsFree && onAutoSend) {
         // 마지막 말소리 뒤 잠시 조용하면 보낸다.
         restarts = 0;
