@@ -15,7 +15,7 @@
 // (여기는 브라우저 세션이라 Firebase Auth 로 이미 로그인돼 있으므로 워커를 거칠 필요가 없다).
 
 import { doc, collection, setDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { chunkText } from "./image.js";
 import { writeReport, reportErrorText } from "./reportId.js";
@@ -927,6 +927,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (code === "ai_disabled") return "관리자가 이 계정의 AI 면담을 꺼 두었습니다. 관리자에게 문의해 주세요.";
     if (code === "login_required" || code === "bad_token") return "로그인이 필요합니다. 다시 로그인한 뒤 시도해주세요.";
     if (code === "not_approved") return "관리자 승인 후에 쓸 수 있습니다.";
+    if (code === "email_unverified") return "이메일 인증을 마친 계정만 키 없이 AI 면담을 쓸 수 있습니다. 아래 \"인증 메일 보내기\"를 누르고, 받은 메일의 링크를 누른 뒤 \"인증했어요\"를 눌러 주세요.";
     if (code === "session_expired") return "면담 세션이 만료됐습니다. \"나가기\"를 눌러 새로 시작해주세요.";
     if (code === "ai_busy") return "AI 서버가 잠시 혼잡합니다. 방금 보낸 말을 입력창에 다시 넣어 두었으니, 잠시 후 다시 보내주세요.";
     if (code === "ai_not_configured") return "지금은 키 없이 면담을 쓸 수 없습니다. \"AI 변경\"에서 Gemini(무료 키) 등을 골라 주세요.";
@@ -1216,6 +1217,46 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     throw lastErr;
   }
 
+  // 이메일 가입 계정이 메일 인증을 안 했을 때(워커 email_unverified, 2026-12-11) — 인증 메일을 보내고,
+  // 링크를 누른 뒤 "인증했어요"로 토큰을 새로 받아(email_verified 가 토큰에 들어가야 한다) 바로 다시 시작한다.
+  function offerEmailVerify() {
+    startAlt.innerHTML = "";
+    const send = document.createElement("button");
+    send.className = "btn primary small";
+    send.textContent = "인증 메일 보내기";
+    send.addEventListener("click", async () => {
+      send.disabled = true;
+      try {
+        await sendEmailVerification(auth.currentUser);
+        send.textContent = "보냈습니다 — 메일함(스팸함 포함)을 확인하세요";
+      } catch (e) {
+        send.disabled = false;
+        send.textContent = e?.code === "auth/too-many-requests" ? "잠시 뒤 다시 눌러 주세요" : "보내지 못했습니다 — 다시 누르기";
+      }
+    });
+    const done = document.createElement("button");
+    done.className = "btn small";
+    done.textContent = "인증했어요";
+    done.addEventListener("click", async () => {
+      try {
+        await auth.currentUser.reload();
+        await auth.currentUser.getIdToken(true);
+      } catch {
+        /* 다시 시작하면 워커가 다시 판단한다 */
+      }
+      if (!auth.currentUser?.emailVerified) {
+        startErr.textContent = "아직 인증이 확인되지 않았습니다. 메일의 링크를 누른 뒤 다시 눌러 주세요.";
+        startErr.classList.remove("hidden");
+        return;
+      }
+      startAlt.classList.add("hidden");
+      startErr.classList.add("hidden");
+      $("btnStartInterview").click();
+    });
+    startAlt.append(send, " ", done);
+    startAlt.classList.remove("hidden");
+  }
+
   // 무료 한도(전체 소진·1인당 횟수)에 걸렸을 때 — 내 Gemini 키로 바로 이어가거나, 키를 연결하는 화면으로 안내한다.
   function offerOwnKey() {
     startAlt.innerHTML = "";
@@ -1305,6 +1346,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       startErr.textContent = friendlyStartError(err);
       startErr.classList.remove("hidden");
       if (isFree() && ["daily_budget_exhausted", "user_daily_limit"].includes(err?.data?.error)) offerOwnKey();
+      if (isFree() && err?.data?.error === "email_unverified") offerEmailVerify();
     } finally {
       btn.disabled = false;
     }
