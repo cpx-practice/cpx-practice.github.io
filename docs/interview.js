@@ -22,13 +22,15 @@ import { writeReport, reportErrorText } from "./reportId.js";
 import { escapeHtml as esc } from "./markdown.js";
 import { evalCardHtml, againHtml, mockNextHtml } from "./evalView.js";
 import { stripMetaNotes, looksLikeEvaluation, extractRecord, stripRecordBlock, buildTranscript, buildRecordDocs } from "./evalRecord.js";
-import { isFriendRecord, scoreRecord, auditMarks, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
+import { isFriendRecord, scoreRecord, auditMarks, PAREN_EXAM, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { EXAM_SETS } from "./examSets.js";
 import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
+import { timeChime } from "./chime.js";
+import { dxGuessLines } from "./dxGuess.js";
 import { doorBodyHtml, doorSummary, vitalsShort } from "./doorView.js";
 
 const CONFIG_STORAGE = "cpx-ai-config"; // { provider, keys: {id: key}, models: {id: model}, ownerUid, cloud }
@@ -136,6 +138,13 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     ttsNote: $("ivTtsNote"), // 고품질 목소리 받는 중·"AI 합성 음성" 표시
     onStatus: (msg) => {
       ivStatus.textContent = msg;
+    },
+    // 말로만 면담(손 안 쓰기) — 말이 끝나면 자동으로 보내고, 환자 답 뒤 다시 듣는다.
+    handsToggle: $("ivHands"),
+    handsWrap: $("ivHandsWrap"),
+    onAutoSend: (text) => {
+      if (!systemPrompt || sending) return; // 면담이 끝났거나 답을 기다리는 중이면 입력창에 남겨 둔다
+      sendMessage(text);
     },
   });
   const startErr = $("ivStartErr");
@@ -365,6 +374,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (!min || !timerShow) return;
     const end = Date.now() + min * 60 * 1000;
     let noted = false;
+    let warned = min < 5; // 2분 전 알림은 5분 이상일 때만
     const tick = () => {
       const left = Math.round((end - Date.now()) / 1000);
       const a = Math.abs(left);
@@ -372,8 +382,17 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       timerShow.textContent = left >= 0 ? `남은 시간 ${mmss}` : `시간 초과 +${mmss}`;
       timerShow.classList.toggle("warn", left <= 60 && left >= 0);
       timerShow.classList.toggle("over", left < 0);
+      // 시험장처럼 끝나기 전·끝날 때 소리와 진동으로 알린다 — 전에는 타이머 색만 바뀌어 화면을 안 보면 몰랐다(2026-12-11 점검).
+      // 2분 전 알림은 대화 칸에 말풍선을 넣지 않는다(시험 모드는 새 말풍선이 오면 지난 환자 답을 가린다).
+      if (!warned && left <= 120 && left > 0) {
+        warned = true;
+        timeChime(1);
+        ivStatus.textContent = "2분 남았습니다.";
+        setTimeout(() => { if (ivStatus.textContent === "2분 남았습니다.") ivStatus.textContent = ""; }, 6000);
+      }
       if (left < 0 && !noted) {
         noted = true;
+        timeChime(2);
         addBubble("__note", "정해 둔 시간이 지났습니다. 마무리하고 평가를 받아 보세요.");
       }
     };
@@ -671,7 +690,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 위에 겹쳐 뜬 창부터 Esc 로 닫는다: 오류 제보 창 → 채점 결과 창.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (!$("ivReportBackdrop").classList.contains("hidden")) closeReport();
+    if (!$("ivEvalBackdrop").classList.contains("hidden")) $("ivEvalBackdrop").classList.add("hidden");
+    else if (!$("ivReportBackdrop").classList.contains("hidden")) closeReport();
     else if (!resultBackdrop.classList.contains("hidden")) closeResult();
   });
 
@@ -826,16 +846,34 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   });
 
   let typingRow = null;
-  function showTyping() {
+  // grading — "평가"를 보낸 뒤. 채점은 Workers AI 로 30초 넘게 걸리기도 해서, 환자 말줄임표 대신
+  // "채점하는 중" 안내와 지난 초를 보여 준다(2026-12-11 점검: 36초 동안 환자가 답하는 것처럼 보였다).
+  let gradingTimer = null;
+  function showTyping(grading = false) {
     typingRow = document.createElement("div");
-    typingRow.className = "iv-msg iv-them iv-typing";
-    typingRow.innerHTML =
-      `<span class="iv-avatar" aria-hidden="true">🧑‍🦱</span>` +
-      `<span class="iv-bubble"><span></span><span></span><span></span></span>`;
+    if (grading) {
+      typingRow.className = "iv-msg iv-note iv-typing iv-grading";
+      typingRow.setAttribute("role", "status");
+      typingRow.innerHTML =
+        `<span class="iv-bubble"><b class="iv-grading-text">채점하는 중입니다 · 보통 10~40초 걸려요</b><span></span><span></span><span></span></span>`;
+      const label = typingRow.querySelector(".iv-grading-text");
+      const t0 = Date.now();
+      gradingTimer = setInterval(() => {
+        const sec = Math.round((Date.now() - t0) / 1000);
+        label.textContent = sec < 5 ? "채점하는 중입니다 · 보통 10~40초 걸려요" : `채점하는 중입니다 · ${sec}초`;
+      }, 1000);
+    } else {
+      typingRow.className = "iv-msg iv-them iv-typing";
+      typingRow.innerHTML =
+        `<span class="iv-avatar" aria-hidden="true">🧑‍🦱</span>` +
+        `<span class="iv-bubble"><span></span><span></span><span></span></span>`;
+    }
     chatLog.appendChild(typingRow);
     scrollToBottom();
   }
   function hideTyping() {
+    clearInterval(gradingTimer);
+    gradingTimer = null;
     typingRow?.remove();
     typingRow = null;
   }
@@ -977,6 +1015,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // 워커가 평가 턴에 보내 준 보정 결과 {record, changes}. 학생 본인 키로 직접 부를 때는 없어서 이 화면이 직접 보정한다.
   let lastServerAudit = null;
+  // 평가 확인 창에서 적은 "내가 생각한 진단"과, 워커가 평가 턴에 보내 준 이 케이스의 진단(본인 키로 부르면 없다).
+  let pendingGuess = "";
+  let lastCaseDx = "";
   // 워커가 환자 답마다 붙여 주는 서명과 그 원문 — 다음 요청에 함께 돌려줘야 워커가 그 줄을 믿는다(위조한 환자 줄 차단, 2026-12-08).
   let lastReplySig = null;
   // 학생이 막 "평가"를 보냈는가 — 본인 키 채점은 낮은 온도로 불러 같은 면담이면 점수가 덜 흔들리게 한다(워커와 같은 0.2).
@@ -999,6 +1040,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       lastReplySig = data.sig ? { raw: data.reply, sig: data.sig } : null;
       // 평가 턴이면 워커가 같은 보정 규칙(scoring.js 사본)으로 마크·점수를 맞춰 함께 보낸다 — 화면 버전에 따라 점수가 갈리지 않게.
       lastServerAudit = data.audit || null;
+      lastCaseDx = typeof data.caseDx === "string" ? data.caseDx : "";
       return data.reply;
     },
     async gemini(model) {
@@ -1262,6 +1304,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       ivStatus.textContent = "";
       showChatPanel();
       ivInput.focus();
+      voice.listenIfHandsFree(); // 말로만 면담이 켜져 있으면 바로 듣는다(막히면 🎤를 누르라고 안내)
     } catch (err) {
       startErr.textContent = friendlyStartError(err);
       startErr.classList.remove("hidden");
@@ -1294,7 +1337,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     history.push({ role: "user", text: text.slice(0, 4000), at: Date.now() });
     ivInput.value = "";
     ivStatus.textContent = "";
-    showTyping();
+    showTyping(text.trim() === "평가");
     try {
       // 모델이 학생 신호어("평가"/"진찰")를 환자 답 끝에 스스로 붙이는 경우가 있어 지운다.
       const clean = (r) => r.replace(/(\n\s*(평가|진찰)\s*)+$/, "").trim();
@@ -1319,7 +1362,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       // "(학생의 질문은 신체 진찰에 해당하므로, 환자는 직접적인 느낌을 답합니다.)"). 채점이 아니면 지운다.
       // 진찰이 시작된 뒤에는 "(환자는 …)" 같은 소견 괄호가 정상이라 문진 중에만 적용한다.
       const examStarted = history.some(
-        (h) => h.role === "user" && (/^\s*진찰\s*$/.test(h.text) || /\([^)]*(촉진|청진|타진|시진|혈압|진찰|눌러|두드려|두드리|들어보|재보|측정)[^)]*\)/.test(h.text))
+        (h) => h.role === "user" && (/^\s*진찰\s*$/.test(h.text) || PAREN_EXAM.test(h.text))
       );
       if (!isEvalCue && !examStarted) reply = stripMetaNotes(reply) || reply;
       hideTyping();
@@ -1362,6 +1405,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         const evalTurn = [...talk].reverse().find((h) => h.role === "user");
         const timing = phaseTimes(talk, ivStartedAt, evalTurn?.at);
         if (timingLine(timing)) shown = `${timingLine(timing)}\n\n${shown}`;
+        // 내가 생각한 진단 — 확인 창에서 적었으면 채점문 맨 앞 두 줄로 남겨 결과 창·기록 탭에서 실제 진단과 나란히 보인다.
+        const guessLines = dxGuessLines(pendingGuess, lastCaseDx);
+        if (guessLines) shown = `${guessLines}\n\n${shown}`;
+        pendingGuess = "";
+        lastCaseDx = "";
         // 항목별 "내가 한 말" — 결과 창 점수표에만 붙인다(점수는 바꾸지 않는다).
         const evidence = itemEvidence(talk, {
           redFlagQs: await redFlagQuestions(topicLabel || record.topic),
@@ -1382,7 +1430,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         setWalkedOut(true);
       } else {
         addBubble("환자", shown);
-        voice.speak(shown);
+        // 다 읽은 뒤(읽어 주기가 꺼져 있으면 바로) 말로만 면담이면 다시 듣는다.
+        voice.speak(shown).then(() => voice.listenIfHandsFree());
       }
     } catch (err) {
       hideTyping();
@@ -1410,8 +1459,28 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   $("btnCuePE").addEventListener("click", () => sendMessage("진찰"));
   // 평가는 면담을 끝낸다 — 폰에서는 바로 옆 진찰 버튼을 누르려다 잘못 누르기 쉬워 한 번 묻는다(2026-12-08 UX 평가).
   // 직접 "평가"라고 입력한 경우는 뜻이 분명하니 묻지 않는다.
+  // 확인 창에서 "내가 생각한 진단"을 적을 수 있다(선택). 결과 창에서 이 케이스의 진단과 나란히 보여 준다(dxGuess.js).
+  const evalBackdrop = $("ivEvalBackdrop");
+  function closeEvalAsk() {
+    evalBackdrop.classList.add("hidden");
+  }
   $("btnCueEval").addEventListener("click", () => {
-    if (!sending && systemPrompt && !confirm("평가를 받으면 이 면담이 끝나고 채점이 시작됩니다.\n지금 평가를 받을까요?")) return;
+    if (sending || !systemPrompt) return sendMessage("평가");
+    $("ivGuess").value = "";
+    // 나쁜 소식 전하기는 진단이 아니라 상황을 전하는 과제라 칸을 숨긴다.
+    $("ivGuessWrap").classList.toggle("hidden", String(topicLabel || "").trim() === "나쁜 소식 전하기");
+    evalBackdrop.classList.remove("hidden");
+    // 폰은 자판이 올라와 화면을 가리니 바로 포커스하지 않는다.
+    if (window.matchMedia("(min-width: 700px)").matches) $("ivGuess").focus();
+  });
+  $("btnEvalCancel").addEventListener("click", closeEvalAsk);
+  evalBackdrop.addEventListener("click", (e) => {
+    if (e.target === evalBackdrop) closeEvalAsk();
+  });
+  $("ivEvalForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    pendingGuess = $("ivGuessWrap").classList.contains("hidden") ? "" : $("ivGuess").value.trim();
+    closeEvalAsk();
     sendMessage("평가");
   });
   $("btnEndInterview").addEventListener("click", () => {

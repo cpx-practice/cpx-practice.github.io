@@ -160,6 +160,22 @@ body {
   gap: 18px;
 }
 
+/* 로그인 전 첫 화면 — 폰은 소개 → 로그인 상자 순서, 넓은 화면은 두 칸 */
+.auth-wrap { max-width: 860px; margin: 24px auto 40px; }
+.auth-about { max-width: 360px; margin: 0 auto 18px; }
+.auth-title { font-size: 1.35rem; line-height: 1.35; margin: 0 0 6px; word-break: keep-all; }
+.auth-lead { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; word-break: keep-all; }
+.auth-features { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.auth-features li { padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 0.85rem; line-height: 1.45; word-break: keep-all; }
+.auth-features b { display: block; margin-bottom: 1px; }
+.auth-features span { color: var(--muted); }
+.auth-wrap .auth-card { margin: 0 auto; }
+@media (min-width: 860px) {
+  .auth-wrap { display: grid; grid-template-columns: 1fr 360px; gap: 40px; align-items: center; margin-top: 56px; }
+  .auth-about { max-width: none; margin: 0; }
+  .auth-title { font-size: 1.7rem; }
+  .auth-wrap .auth-card { margin: 0; }
+}
 .auth-card {
   max-width: 360px;
   margin: 40px auto;
@@ -389,6 +405,7 @@ td.score { font-weight: 700; }
   border-bottom: 1px solid var(--border);
 }
 .modal-head h3 { margin: 0; font-size: 0.98rem; min-width: 0; overflow-wrap: anywhere; }
+.modal-head h3 .detail-when { white-space: nowrap; font-weight: 500; color: var(--muted); font-size: 0.88em; }
 .modal-body { padding: 14px 18px 18px; overflow-y: auto; overscroll-behavior: contain; }
 /* 창 안 스크롤이 끝에 닿으면 남은 스크롤이 뒤 페이지로 넘어가 바깥이 오르락내리락했다 —
    창이 열려 있는 동안 뒤 페이지를 잠그고, 배경을 문질러도 넘어가지 않게 한다. */
@@ -1311,6 +1328,10 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 .iv-typing .iv-bubble span:nth-child(2) { animation-delay: 0.15s; }
 .iv-typing .iv-bubble span:nth-child(3) { animation-delay: 0.3s; }
+/* 채점 중 — 가운데 안내 말풍선 + 점 세 개 */
+.iv-grading .iv-bubble { gap: 6px; padding: 10px 14px; }
+.iv-grading .iv-bubble span { background: var(--warn-text); }
+.iv-grading-text { font-weight: 600; margin-right: 4px; }
 @keyframes iv-bounce {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
   30% { transform: translateY(-4px); opacity: 1; }
@@ -1634,6 +1655,13 @@ body:has(#ivChatPanel:not(.hidden)) { overflow: hidden; }
 .iv-score tr.item td { padding: 7px 6px; }
 .iv-item-name { font-weight: 500; }
 .iv-item-why { margin-top: 2px; font-size: 0.78rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+/* 결과 창 — 내가 생각한 진단 vs 이 케이스의 진단 */
+.iv-dxguess { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--inset); font-size: 0.88rem; display: grid; gap: 4px; }
+.iv-dxguess-row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; word-break: keep-all; }
+.iv-dxguess-k { flex: 0 0 auto; min-width: 7.5em; color: var(--muted); font-size: 0.8rem; }
+.iv-dxguess-hit { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); font-size: 0.72rem; font-weight: 600; }
+.iv-item-adjust { margin-top: 3px; font-size: 0.75rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.iv-adjust-tag { display: inline-block; padding: 0 6px; margin-right: 2px; border-radius: 999px; border: 1px solid var(--border); background: var(--inset); font-size: 0.7rem; color: var(--text); }
 .iv-score tr.sub td { background: var(--inset); font-weight: 700; }
 .iv-score tr.sub td:first-child { border-radius: 6px 0 0 6px; }
 .iv-score tr.sub td:last-child { border-radius: 0 6px 6px 0; }
@@ -1773,7 +1801,8 @@ html { scrollbar-gutter: stable; }
 @keyframes iv-mic-pulse { 50% { box-shadow: 0 0 0 4px var(--danger-border); } }
 @media (prefers-reduced-motion: reduce) { .iv-mic.listening { animation: none; } }
 .iv-tts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
-#ivTtsWrap.iv-tts { flex-direction: row; } /* 일반 label 규칙(세로 쌓기)이 체크칸을 글자 위로 올리던 것 */
+#ivTtsWrap.iv-tts, #ivHandsWrap.iv-tts { flex-direction: row; }
+#ivTtsWrap:not(.hidden) + .iv-hands { margin-left: 10px; } /* 일반 label 규칙(세로 쌓기)이 체크칸을 글자 위로 올리던 것 */
 .iv-tts-note { flex-basis: 100%; text-align: right; font-size: 0.75rem; color: var(--muted); margin-top: -4px; }
 .iv-tts-note .link-btn { background: none; border: 0; padding: 0; color: var(--accent, #2563eb); text-decoration: underline; cursor: pointer; font: inherit; }
 /* 환자 답이 한 글자씩 나오는 동안 — 줄바꿈을 유지하고, 눌러서 바로 다 볼 수 있다 */
@@ -2429,3 +2458,10 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-eval-card > .iv-score { width: calc(100% - 32px); margin-left: 16px; margin-right: 16px; }
 /* 기록 탭 — 친구 연습 주제별 횟수(평균·분석에는 안 들어감) */
 .friend-summary { margin: -4px 0 10px; }
+
+/* 평가 확인 창(내가 생각한 진단) — 면담 전체 화면(100)·결과 창(200)보다 위 */
+#ivEvalBackdrop { z-index: 300; }
+.iv-eval-ask { width: min(440px, 100%); }
+.iv-eval-ask .hint { margin: 0 0 10px; }
+.iv-eval-ask input { width: 100%; }
+.iv-eval-ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

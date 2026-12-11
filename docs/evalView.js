@@ -7,6 +7,7 @@ import { matchTopic } from "./topics.js";
 import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
 import { splitCoaching, coachingHtml } from "./coaching.js";
+import { parseDxGuess, stripDxGuess, dxGuessHtml } from "./dxGuess.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
@@ -31,7 +32,7 @@ export function scoreTableHtml(scored, items = [], evidence = null, { badNews = 
       const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${whyHtml(why)}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
@@ -43,6 +44,32 @@ export function scoreTableHtml(scored, items = [], evidence = null, { badNews = 
     `<button type="button" class="seg-btn" data-score-filter="missed" aria-pressed="false"${missed ? "" : " disabled"}>놓친 항목만 (${missed})</button>` +
     `</span></div>`;
   return `${filter}<table class="iv-score"><tbody>${body}</tbody></table>`;
+}
+
+// 근거 문장 안에 섞여 있던 보정 메모 — "(대화 확인 조정: 이유)", "(인용한 말이 대화에 없어 뺌)" — 를 떼어
+// 근거 아래 작은 "자동 확인" 줄로 따로 보여 준다. 채점문 원문(기록·내보내기)은 그대로 두고 화면에서만 나눈다.
+const REASON = "((?:[^;()（）]|\\([^()]*\\))+)";
+export function splitAuditNotes(why) {
+  const notes = [];
+  let text = String(why || "")
+    .replace(new RegExp(`\\s*[;·]?\\s*대화 확인 조정:\\s*${REASON}`, "g"), (_, r) => {
+      notes.push(r.trim());
+      return "";
+    })
+    .replace(/\s*[;·]?\s*인용한 말이 대화에 없어 뺌/g, () => {
+      notes.push("AI가 근거로 든 말이 실제 대화에 없어 지웠습니다");
+      return "";
+    });
+  text = text.replace(/[(（]\s*[)）]/g, "").replace(/([(（])\s*[;·]\s*/g, "$1").replace(/\s+([.,])/g, "$1").trim();
+  return { text, notes };
+}
+function whyHtml(why) {
+  if (!why) return "";
+  const { text, notes } = splitAuditNotes(why);
+  return (
+    (text ? `<div class="iv-item-why">${esc(text)}</div>` : "") +
+    notes.map((n) => `<div class="iv-item-adjust"><span class="iv-adjust-tag">자동 확인</span> ${esc(n)}</div>`).join("")
+  );
 }
 
 // 항목 아래 "내가 한 말" — 따옴표로 묶은 학생 발화, 또는 질문 수 같은 한 줄 메모.
@@ -187,7 +214,9 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const total = typeof record.total === "number" ? `${record.total} / 100` : "";
   const items = scored ? parseEvalItems(mdText) : [];
   // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
-  const body = timing ? stripTimingLine(mdText) : mdText;
+  // "내가 생각한 진단:"·"이 케이스의 진단:" 줄도 기록 탭용 — 결과 창에서는 상자로(dxGuess.js).
+  const dxGuess = parseDxGuess(mdText);
+  const body = stripDxGuess(timing ? stripTimingLine(mdText) : mdText);
   // "미흡 사유:"·"빠지거나 어긋난 필수 검사:" 줄은 채점문 맨 앞에도 붙어 있어(기록 탭용) 위의 상자와 두 번 나왔다 — 상자로만 보인다.
   // 기록 탭에서 다시 열 때는 record 에 이 값이 없으니 채점문 줄에서 꺼내 상자를 그린다.
   const fatalText = record.fatal ? fatalReason(record) : leadLine(body, FATAL_PREFIX);
@@ -207,6 +236,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${fatalText ? `<div class="iv-eval-fatal">${FATAL_PREFIX} ${esc(fatalText)}</div>` : ""}
         ${missedText ? `<div class="iv-eval-missed">${bad ? "빠지거나 어긋난 필수 내용:" : MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
+        ${dxGuessHtml(dxGuess)}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}

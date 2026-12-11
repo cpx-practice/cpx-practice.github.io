@@ -1036,7 +1036,15 @@ let detailToken = 0;
 async function openDetail(r) {
   currentDetail = r;
   const token = ++detailToken;
-  $("detailTitle").textContent = `${r.topic || "무작위"} · ${fmtDateTime(r.createdAt)}`;
+  // 날짜는 한 덩어리로 줄바꿈되게 따로 감싼다 — 폰에서 "2026-" / "12-07 07:01"로 쪼개졌다(2026-12-11 점검).
+  {
+    const h = $("detailTitle");
+    const when = document.createElement("span");
+    when.className = "detail-when";
+    when.textContent = `· ${fmtDateTime(r.createdAt)}`;
+    h.textContent = `${r.topic || "무작위"} `;
+    h.appendChild(when);
+  }
   $("paneEval").innerHTML = '<p class="muted">불러오는 중…</p>';
   $("paneScript").textContent = "불러오는 중…";
 

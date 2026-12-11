@@ -14,6 +14,7 @@ import { chunkText } from "./image.js";
 import { doorBodyHtml } from "./doorView.js";
 import { cardHtml, checklistHtml, markProgress, initialMarks, clock, friendResult, doorLink, FRIEND_MODEL } from "./friendView.js";
 import { isFriendRecord } from "./scoring.js";
+import { timeChime } from "./chime.js";
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "cpx-friend-session";
@@ -229,6 +230,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
 
   // ---------------- 타이머 ----------------
   // 시작 전에는 제한 시간을, 시작 뒤에는 남은 시간(제한 없음이면 지난 시간)을 보인다. 시간이 넘어도 막지 않고 +로 센다.
+  const chimed = { warn: false, end: false }; // 2분 전·끝 알림을 이미 울렸는지
   function paintTimer() {
     if (!s) return;
     const el = $("frTimer");
@@ -252,6 +254,15 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     el.textContent = left >= 0 ? clock(left) : `+${clock(-left)}`;
     el.classList.toggle("over", left < 0);
     el.classList.toggle("warn", left >= 0 && left <= 120);
+    // 2분 전·끝날 때 소리와 진동 — 그 순간을 지나며 그릴 때만 울린다(3시간 안에 다시 열어 복원할 때는 조용히).
+    if (!chimed.warn && left <= 120) {
+      chimed.warn = true;
+      if (lim >= 300 && left > 110) timeChime(1);
+    }
+    if (!chimed.end && left < 0) {
+      chimed.end = true;
+      if (left > -10) timeChime(2);
+    }
   }
   function startTick() {
     clearInterval(tick);
@@ -261,6 +272,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
   $("btnFrTimer").addEventListener("click", () => {
     if (!s || s.startedAt) return;
     s.startedAt = Date.now();
+    chimed.warn = chimed.end = false;
     persist();
     paintTimer();
   });
