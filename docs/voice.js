@@ -90,6 +90,19 @@ const TERM_FIXES = [
   [/엠\s*알\s*아이/g, "MRI"],
   [/(?<![가-힣a-z])이\s*씨\s*지(?![가-힣])/gi, "ECG"],
 ];
+// 인식 결과 목록을 한 줄로. 안드로이드 크롬은 continuous 모드에서 앞 결과를 다음 결과에 다시 넣어 주는 일이 있어
+// ("안녕하세요" / "안녕하세요 저는 의사"), 앞 내용을 그대로 품은 결과는 이어 붙이지 않고 바꿔 쓴다.
+export function joinResults(results) {
+  let text = "";
+  for (let i = 0; i < results.length; i++) {
+    const seg = String(results[i][0].transcript || "");
+    const prev = text.trim();
+    if (prev && seg.trim().startsWith(prev)) text = seg;
+    else text += seg;
+  }
+  return text;
+}
+
 export function fixMedTerms(text) {
   let t = String(text || "");
   for (const [re, to] of TERM_FIXES) t = t.replace(re, to);
@@ -224,7 +237,24 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     ttsWrap.classList.add("hidden");
   }
 
+  // 아이폰 사파리는 사용자가 누른 순간에 한 번 말해 본 적이 없으면 나중의 speechSynthesis.speak 를 소리 없이 무시한다.
+  // 누른 순간(체크·보내기)에 소리 없는 말을 한 번 넣어 둔다. 누른 순간인지 모르는 브라우저에서는 매번 시도해도 해가 없다.
+  let synthPrimed = false;
+  function primeSynth() {
+    if (synthPrimed || !synth || typeof SpeechSynthesisUtterance === "undefined") return;
+    const ua = typeof navigator !== "undefined" ? navigator.userActivation : null;
+    if (ua && !ua.isActive) return; // 누른 순간이 아니면(자동 보내기) 효과가 없다
+    try {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      synth.speak(u);
+      if (ua) synthPrimed = true;
+    } catch {
+      /* 무시 */
+    }
+  }
   function unlockAudio() {
+    primeSynth();
     if (unlocked || !gpuOk) return;
     unlocked = true; // 한 번이면 된다
     try {
@@ -334,8 +364,25 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     return done;
   }
   // 기기 목소리 — 문장마다 따로 넣는다(크롬은 긴 글 하나를 15초쯤에서 끊는다). 마지막 문장이 끝나면 다 읽은 것.
+  // 크롬은 말 객체가 메모리에서 치워지면 onend 를 부르지 않는다 — 붙잡아 두고, 그래도 안 오면 예상 시간 뒤 끝난 것으로 본다
+  // (말로만 면담이 다시 듣기를 못 하고 멈추지 않게). 그때 아직 읽고 있으면 조금 더 기다린다.
+  let liveUtts = [];
+  let watchdog = null;
   function speakDevice(parts) {
     if (!synth || !tone || !parts.length) return finishSpeech();
+    clearTimeout(watchdog);
+    const seq = speakSeq;
+    const chars = parts.join(" ").length;
+    const guard = (ms) => {
+      watchdog = setTimeout(() => {
+        if (seq !== speakSeq || !speechDone) return;
+        if (synth.speaking) return guard(2000);
+        finishSpeech();
+      }, ms);
+      watchdog?.unref?.(); // 테스트(node)에서 끝을 붙잡지 않게 — 브라우저에는 없다
+    };
+    guard(Math.round((chars * 250) / (tone.rate || 1)) + 4000);
+    liveUtts = parts.map((t) => t);
     parts.forEach((t, i) => {
       const u = new SpeechSynthesisUtterance(t);
       u.voice = tone.voice;
@@ -343,9 +390,14 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       u.pitch = tone.pitch;
       u.rate = tone.rate;
       if (i === parts.length - 1) {
-        u.onend = finishSpeech;
-        u.onerror = finishSpeech;
+        const end = () => {
+          clearTimeout(watchdog);
+          finishSpeech();
+        };
+        u.onend = end;
+        u.onerror = end;
       }
+      liveUtts[i] = u;
       synth.speak(u);
     });
   }
@@ -384,6 +436,7 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       handsFree = handsToggle.checked;
       writeFlag(HANDS_KEY, handsFree);
       if (handsFree) {
+        if (ttsOn) unlockAudio();
         // 말로만 면담은 환자 답도 귀로 듣는 것 — 환자 목소리가 꺼져 있으면 함께 켠다(누른 순간이라 아이폰에서도 소리가 열린다).
         const withTts = ttsToggle && !ttsOn && ttsWrap && !ttsWrap.classList.contains("hidden");
         if (withTts) {
@@ -403,8 +456,11 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     });
   }
   // 자동으로 보내기 전에 입력창을 누르거나 고치면 그 말은 보내지 않는다 — 잘못 받아 적은 의학 용어를 고칠 수 있게.
+  let held = false; // 학생이 입력창을 눌러 자동 보내기를 멈췄다
+  let recError = ""; // 이번 듣기에서 난 오류(있으면 받아 적은 말을 자동으로 보내지 않는다)
   const holdAutoSend = () => {
     if (!silenceTimer && !listening) return;
+    held = true;
     clearSilence();
     if (listening) stopListening();
     status("자동 보내기를 멈췄습니다. 고친 뒤 보내기를 누르세요.");
@@ -416,14 +472,15 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     stopSpeaking(); // 환자 목소리가 마이크로 다시 들어가지 않게
     clearSilence();
     autoSending = false;
+    held = false;
+    recError = "";
     base = input.value ? input.value.replace(/\s*$/, " ") : "";
     rec = new Rec();
     rec.lang = "ko-KR";
     rec.interimResults = true;
     rec.continuous = true;
     rec.onresult = (e) => {
-      let text = "";
-      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+      const text = joinResults(e.results);
       input.value = fixMedTerms((base + text).replace(/\s+/g, " ").trimStart());
       if (handsFree && onAutoSend) {
         // 마지막 말소리 뒤 잠시 조용하면 보낸다.
@@ -438,6 +495,7 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       }
     };
     rec.onerror = (e) => {
+      recError = e.error || "error";
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         status(auto ? "자동으로 마이크를 열지 못했습니다. 🎤를 눌러 말해 주세요." : "마이크 사용이 허용되지 않았습니다. 브라우저 주소창의 마이크 권한을 확인해주세요.");
         restarts = 99; // 권한이 없으면 다시 켜지 않는다
@@ -457,6 +515,13 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
         return;
       }
       autoSending = false;
+      // 말로만 면담 중 브라우저가 말 끝을 스스로 알아채고 듣기를 끝냈다(안드로이드·아이폰은 continuous 여도 그렇다).
+      // 1.8초를 기다리지 않고 바로 보낸다 — 학생이 입력창을 눌렀거나 인식 오류가 났으면 보내지 않는다.
+      if (text && handsFree && wantListen && onAutoSend && !held && (!recError || recError === "no-speech")) {
+        status("");
+        onAutoSend(text);
+        return;
+      }
       if (text) {
         status("말한 내용을 확인하고 보내기를 누르세요.");
         if (!handsFree) input.focus();
@@ -498,6 +563,10 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       tone = voices.length ? chooseVoice(voices, speaker) : null;
       neuralVoice = pickNeuralVoice(speaker);
       neuralRate = neuralSpeed(speaker);
+    },
+    // 면담 시작처럼 학생이 누른 순간 — 환자 목소리가 켜져 있으면 소리를 열어 둔다.
+    unlock() {
+      if (ttsOn) unlockAudio();
     },
     // 학생이 말을 보내거나 면담을 나갈 때 — 읽던 것과 듣던 것을 모두 멈춘다.
     stop() {
