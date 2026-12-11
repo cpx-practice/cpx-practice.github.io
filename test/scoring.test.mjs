@@ -1,7 +1,7 @@
 // 웹 면담 채점 보정 테스트.  cd cpx-tracker && node --test test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { auditMarks, reconcileNarrative, reconcileTotal, scoreRecord, missedRequired, dropFakeQuotes } from "../docs/scoring.js";
+import { auditMarks, reconcileNarrative, reconcileTotal, scoreRecord, missedRequired, dropFakeQuotes, peTermParts } from "../docs/scoring.js";
 
 const u = (text) => ({ role: "user", text });
 const a = (text) => ({ role: "assistant", text });
@@ -478,4 +478,36 @@ test("신경·귀·눈 진찰 말도 진찰 동작·구체적 설명으로 인�
   const none = { topic: "어지럼", marks: allO() };
   auditMarks(none, [u(base[0]), u("진찰"), u("혈액검사와 CT를 해 보겠습니다.")]);
   assert.equal(none.marks.pe1, "X");
+});
+
+test("55개 주제 진찰 말: 일반 진찰 낱말(신체 계측·건반사·머피·라크만 등)도 진찰 동작으로 본다, 일반 말은 아니다", () => {
+  for (const said of [
+    "키와 몸무게를 재고 신체 계측을 하겠습니다. 괜찮으실까요?",
+    "무릎 건 반사와 진동 감각을 보겠습니다. 불편하면 말씀해 주세요.",
+    "머피 징후를 보려고 오른쪽 윗배를 누르겠습니다. 괜찮으세요?",
+    "라크만 검사와 맥머레이 검사를 하겠습니다. 아프면 말씀해 주세요.",
+    "혀를 내밀어 보세요. 기분과 정동, 병식도 보겠습니다. 괜찮으세요?",
+  ]) {
+    const record = { topic: "발열", marks: allO() };
+    auditMarks(record, [u(base[0]), u("진찰"), u(said)]);
+    assert.equal(record.marks.pe1, "O", said);
+    assert.equal(record.marks.consent, "O", said);
+  }
+  for (const said of ["진찰을 하겠습니다.", "혈액검사와 CT 찍어볼게요.", "심해지면 바로 오세요.", "고개를 끄덕이셨네요.", "정리하면 3일 전부터 아프셨네요."]) {
+    const record = { topic: "발열", marks: allO() };
+    auditMarks(record, [u(base[0]), u("진찰"), u(said)]);
+    assert.equal(record.marks.pe1, "X", said);
+  }
+});
+
+test("시나리오 진찰 소견 이름(opts.peTerms)을 말해도 진찰 동작·구체적 설명으로 본다", () => {
+  assert.deepEqual(peTermParts(["고정자세 불수의운동(날개치기 떨림)", "Kernig 징후", "진찰 전 동의와 설명", "경과"]), ["고정자세불수의운동", "날개치기떨림", "kernig"]);
+  const said = "케르니그 대신 Kernig 를 보고, 날개치기 떨림도 볼게요. 괜찮으세요?";
+  const withTerms = { topic: "의식장애", marks: allO() };
+  auditMarks(withTerms, [u(base[0]), u("진찰"), u(said)], { peTerms: ["Kernig 징후", "고정자세 불수의운동(날개치기 떨림)"] });
+  assert.equal(withTerms.marks.pe1, "O");
+  assert.equal(withTerms.marks.consent, "O");
+  const without = { topic: "의식장애", marks: allO() };
+  auditMarks(without, [u(base[0]), u("진찰"), u("날개치기 떨림도 볼게요. 괜찮으세요?")]);
+  assert.equal(without.marks.pe1, "X");
 });
