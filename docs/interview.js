@@ -1242,6 +1242,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   }
 
   $("btnStartInterview").addEventListener("click", async () => {
+    voice.unlock(); // 누른 순간에 소리를 열어 둔다(아이폰은 이때가 아니면 환자 목소리가 안 나온다)
     startErr.classList.add("hidden");
     startAlt.classList.add("hidden");
     const btn = $("btnStartInterview");

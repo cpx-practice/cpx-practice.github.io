@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speakableText, speechChunks, fixMedTerms } from "../docs/voice.js";
+import { speakableText, speechChunks, fixMedTerms, joinResults } from "../docs/voice.js";
 
 test("환자 목소리는 환자 말만 읽는다 — 괄호 서술·진찰 소견·이모지는 빼고", () => {
   assert.equal(speakableText("어제부터 배가 아파요."), "어제부터 배가 아파요.");
@@ -187,4 +187,77 @@ test("말로만 면담을 켜면 꺼져 있던 환자 목소리도 함께 켠다
   hands.dispatchEvent(new Event("change"));
   assert.equal(tts.checked, true);
   assert.equal(globalThis.localStorage.getItem("cpx.iv.tts"), "1");
+});
+
+// ---- 실기기 제약 대응(2026-12-11): 안드로이드 중복 결과, 브라우저가 스스로 끝낸 듣기, onend 안 오는 크롬, 아이폰 첫 말 ----
+test("joinResults: 앞 결과를 다시 품은 결과(안드로이드)는 바꿔 쓰고, 이어지는 결과는 붙인다", () => {
+  const R = (...xs) => xs.map((t) => [{ transcript: t }]);
+  assert.equal(joinResults(R("안녕하세요", " 저는 의사입니다")), "안녕하세요 저는 의사입니다");
+  assert.equal(joinResults(R("안녕하세요", "안녕하세요 저는 의사", "안녕하세요 저는 의사입니다")), "안녕하세요 저는 의사입니다");
+  assert.equal(joinResults([]), "");
+});
+
+test("말로만 면담: 브라우저가 말 끝에서 듣기를 스스로 끝내면 바로 보낸다, 입력창을 눌렀거나 오류면 안 보낸다", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const env = fakeEnv();
+    const sent = [];
+    const v = initVoice2({ input: env.input, micButton: env.mic, handsToggle: env.toggle, handsWrap: env.wrap, onAutoSend: (t) => { sent.push(t); env.input.value = ""; }, onStatus: () => {} });
+    env.toggle.checked = true;
+    env.toggle.dispatchEvent(new Event("change"));
+    env.recs[0].say("어디가 불편하세요?");
+    env.recs[0].onend(); // 안드로이드: 1.8초 전에 스스로 끝남
+    assert.deepEqual(sent, ["어디가 불편하세요?"]);
+    v.listenIfHandsFree();
+    env.recs[1].say("언제부터");
+    env.recs[1].onerror({ error: "network" });
+    env.recs[1].onend();
+    assert.equal(sent.length, 1, "오류가 나면 보내지 않는다");
+    env.input.value = "";
+    v.listenIfHandsFree();
+    const r = env.recs.at(-1);
+    r.say("복부 압통");
+    env.input.dispatchEvent(new Event("pointerdown")); // 고치려고 누름 → stop → onend
+    assert.equal(sent.length, 1, "입력창을 누르면 보내지 않는다");
+    assert.equal(env.input.value, "복부 압통");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("기기 목소리: onend 가 끝내 오지 않아도 예상 시간 뒤 다 읽은 것으로 본다(읽는 중이면 더 기다림)", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const env = fakeEnv();
+    fakeSynth();
+    const synth = globalThis.window.speechSynthesis;
+    synth.speaking = true;
+    const tts = Object.assign(new EventTarget(), { checked: true });
+    globalThis.localStorage.setItem("cpx.iv.tts", "1");
+    const v = initVoice2({ input: env.input, micButton: env.mic, ttsToggle: tts, ttsWrap: env.wrap, onStatus: () => {} });
+    let done = false;
+    v.speak("네 맞아요.").then(() => (done = true));
+    mock.timers.tick(20000);
+    await Promise.resolve();
+    assert.equal(done, false, "아직 읽는 중");
+    synth.speaking = false;
+    mock.timers.tick(2000);
+    await Promise.resolve();
+    assert.equal(done, true);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("아이폰 대비: 환자 목소리를 켜는 순간 소리 없는 말을 한 번 넣는다", () => {
+  const env = fakeEnv();
+  const spoken = fakeSynth();
+  globalThis.navigator.userActivation = { isActive: true };
+  const tts = Object.assign(new EventTarget(), { checked: false });
+  initVoice2({ input: env.input, micButton: env.mic, ttsToggle: tts, ttsWrap: env.wrap, onStatus: () => {} });
+  tts.checked = true;
+  tts.dispatchEvent(new Event("change"));
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].volume, 0);
+  delete globalThis.navigator.userActivation;
 });
