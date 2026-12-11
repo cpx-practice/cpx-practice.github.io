@@ -60,6 +60,7 @@
 <link rel="modulepreload" href="timing.js" />
 <link rel="modulepreload" href="topics.js" />
 <link rel="modulepreload" href="voice.js" />
+<link rel="modulepreload" href="chime.js" />
 </head>
 <body>
   <header class="topbar">
@@ -93,8 +94,20 @@
 
     <!-- 로그인/회원가입 -->
     <section id="authSection" class="hidden">
+      <div class="auth-wrap">
+      <!-- 처음 온 사람이 무엇을 하는 곳인지 알 수 있게 (2026-12-11 점검: 로그인 상자와 설명 한 줄뿐이었다) -->
+      <div class="auth-about">
+        <h1 class="auth-title">CPX 면담, 혼자서도 실전처럼</h1>
+        <p class="auth-lead">AI 표준화환자와 면담하고, 채점표로 바로 돌아봅니다.</p>
+        <ul class="auth-features">
+          <li><b>AI 환자 면담</b><span>국시 CPX 55개 주제. 문진·진찰·설명까지 글이나 말로 진행합니다.</span></li>
+          <li><b>항목별 자동 채점</b><span>병력청취·신체진찰·환자-의사 관계 점수와 근거, 임상추론 코칭.</span></li>
+          <li><b>복습</b><span>주제별 공부 가이드, 놓친 항목 카드, 점수 추이로 약한 곳을 다시 연습합니다.</span></li>
+          <li><b>친구와 연습</b><span>AI 없이 친구가 환자·채점자가 되는 모드와 ICM 대비 모의고사.</span></li>
+        </ul>
+      </div>
       <div class="auth-card">
-        <p class="hint auth-intro">CPX 표준화환자 면담을 AI 환자와 연습하고, 채점 결과를 기록해 복습하는 곳입니다.</p>
+        <p class="hint auth-intro">로그인하면 기록이 내 계정에 쌓입니다.</p>
         <div class="tabs">
           <button id="tabLogin" class="tab active">로그인</button>
           <button id="tabRegister" class="tab">회원가입</button>
@@ -130,6 +143,7 @@
           <button type="submit" class="btn primary">가입하기</button>
           <p class="err" id="registerErr"></p>
         </form>
+      </div>
       </div>
     </section>
 
@@ -422,7 +436,7 @@
               <li><b>설명·마무리</b><span>추정 진단과 검사·치료 계획을 쉬운 말로 설명하고 인사로 마무리하세요.</span></li>
               <li><b>평가</b><span><kbd>평가</kbd> 버튼을 누르면 채점과 개선점이 나오고 기록이 쌓여요.</span></li>
             </ol>
-            <p class="iv-start-tip">실전처럼 연습하려면 <b>시험</b> 모드와 시간 제한을 함께 골라 보세요.</p>
+            <p class="iv-start-tip">실전처럼 연습하려면 <b>시험</b> 모드와 시간 제한을 함께 골라 보세요. 끝나기 2분 전과 끝날 때 소리·진동으로 알려 드려요.</p>
           </aside>
           </div>
         </div>
@@ -448,6 +462,7 @@
             <button type="button" class="btn small ghost" id="btnCuePE">진찰</button>
             <button type="button" class="btn small ghost" id="btnCueEval">평가</button>
             <label class="iv-tts hidden" id="ivTtsWrap"><input type="checkbox" id="ivTts" /> 환자 목소리</label>
+            <label class="iv-tts iv-hands hidden" id="ivHandsWrap" title="말을 마치고 잠시 조용하면 자동으로 보내고, 환자 답이 끝나면 다시 듣습니다"><input type="checkbox" id="ivHands" /> 말로만 면담</label>
             <span class="iv-tts-note hidden" id="ivTtsNote"></span>
           </div>
           <form class="iv-input" id="ivForm">
@@ -849,6 +864,22 @@
   </div>
 
   <!-- 면담 중·직후 오류 제보 — 면담은 전체 화면이라 오류 제보 탭이 가려지므로 여기서 바로 보낸다 -->
+  <!-- 평가 확인 — 잘못 눌러 면담이 끝나지 않게 한 번 묻는다(2026-12-08 UX 평가). -->
+  <div id="ivEvalBackdrop" class="backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ivEvalTitle">
+    <div class="modal iv-eval-ask">
+      <div class="modal-head">
+        <h3 id="ivEvalTitle">평가를 받을까요?</h3>
+      </div>
+      <form class="modal-body" id="ivEvalForm">
+        <p class="hint">평가를 받으면 이 면담이 끝나고 채점이 시작됩니다.</p>
+        <div class="iv-eval-ask-btns">
+          <button type="button" class="btn" id="btnEvalCancel">계속 면담</button>
+          <button type="submit" class="btn primary">평가 받기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="ivReportBackdrop" class="backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ivReportTitle">
     <div class="modal iv-report-modal">
       <div class="modal-head">

@@ -31,7 +31,7 @@ export function scoreTableHtml(scored, items = [], evidence = null, { badNews = 
       const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${why ? `<div class="iv-item-why">${esc(why)}</div>` : ""}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${whyHtml(why)}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
@@ -43,6 +43,32 @@ export function scoreTableHtml(scored, items = [], evidence = null, { badNews = 
     `<button type="button" class="seg-btn" data-score-filter="missed" aria-pressed="false"${missed ? "" : " disabled"}>놓친 항목만 (${missed})</button>` +
     `</span></div>`;
   return `${filter}<table class="iv-score"><tbody>${body}</tbody></table>`;
+}
+
+// 근거 문장 안에 섞여 있던 보정 메모 — "(대화 확인 조정: 이유)", "(인용한 말이 대화에 없어 뺌)" — 를 떼어
+// 근거 아래 작은 "자동 확인" 줄로 따로 보여 준다. 채점문 원문(기록·내보내기)은 그대로 두고 화면에서만 나눈다.
+const REASON = "((?:[^;()（）]|\\([^()]*\\))+)";
+export function splitAuditNotes(why) {
+  const notes = [];
+  let text = String(why || "")
+    .replace(new RegExp(`\\s*[;·]?\\s*대화 확인 조정:\\s*${REASON}`, "g"), (_, r) => {
+      notes.push(r.trim());
+      return "";
+    })
+    .replace(/\s*[;·]?\s*인용한 말이 대화에 없어 뺌/g, () => {
+      notes.push("AI가 근거로 든 말이 실제 대화에 없어 지웠습니다");
+      return "";
+    });
+  text = text.replace(/[(（]\s*[)）]/g, "").replace(/([(（])\s*[;·]\s*/g, "$1").replace(/\s+([.,])/g, "$1").trim();
+  return { text, notes };
+}
+function whyHtml(why) {
+  if (!why) return "";
+  const { text, notes } = splitAuditNotes(why);
+  return (
+    (text ? `<div class="iv-item-why">${esc(text)}</div>` : "") +
+    notes.map((n) => `<div class="iv-item-adjust"><span class="iv-adjust-tag">자동 확인</span> ${esc(n)}</div>`).join("")
+  );
 }
 
 // 항목 아래 "내가 한 말" — 따옴표로 묶은 학생 발화, 또는 질문 수 같은 한 줄 메모.

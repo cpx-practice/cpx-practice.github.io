@@ -1,6 +1,7 @@
 // 친구 연습 채점 모드(2026-12-09) — 학생(의사 역) 기기 화면 door.html. 로그인 없이 방 코드로 지시문만 받는다.
 // 워커 /interview/friend/door 는 지시문(doorNote: 이름·나이·성별·동반·활력징후)만 준다 — 주제·진단·환자 카드는 오지 않는다.
 import { doorBodyHtml } from "./doorView.js";
+import { timeChime } from "./chime.js";
 
 const ENDPOINT = "https://cpx-upload.raphael40402652.workers.dev"; // app.js INTERVIEW_ENDPOINT 와 같다
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,7 @@ const $ = (id) => document.getElementById(id);
 let limitMin = 12;
 let startedAt = 0;
 let tick = null;
+const chimed = { warn: false, end: false }; // 2분 전·끝 알림을 이미 울렸는지
 
 const clock = (sec) => {
   const s = Math.max(0, Math.round(sec));
@@ -31,6 +33,14 @@ function paint() {
   el.textContent = left >= 0 ? clock(left) : `+${clock(-left)}`;
   el.classList.toggle("over", left < 0);
   el.classList.toggle("warn", left >= 0 && left <= 120);
+  if (!chimed.warn && left <= 120) {
+    chimed.warn = true;
+    if (lim >= 300) timeChime(1);
+  }
+  if (!chimed.end && left < 0) {
+    chimed.end = true;
+    timeChime(2);
+  }
 }
 
 $("dpLimit").addEventListener("click", (e) => {
@@ -44,6 +54,7 @@ $("dpLimit").addEventListener("click", (e) => {
 $("dpStart").addEventListener("click", () => {
   if (startedAt) return;
   startedAt = Date.now();
+  chimed.warn = chimed.end = false;
   $("dpStart").disabled = true;
   $("dpStart").textContent = "면담 중";
   $("dpLimit").querySelectorAll("button").forEach((x) => (x.disabled = true));

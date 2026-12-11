@@ -459,3 +459,23 @@ test("평가 근거: 괄호 안 인용을 지워도 괄호·쉼표 짝이 맞고
     assert.equal((out.match(/\(/g) || []).length, (out.match(/\)/g) || []).length, out);
   }
 });
+
+test("신경·귀·눈 진찰 말도 진찰 동작·구체적 설명으로 인정한다 (2026-12-11 어지럼 점검)", () => {
+  const dizzy = ["신경학적 진찰을 하겠습니다. 괜찮으실까요? 안진, 머리 충동 검사, 소뇌 기능, 롬버그, 딕스-홀파이크 검사를 하겠습니다."];
+  for (const said of [
+    dizzy,
+    ["진찰을 하겠습니다. 괜찮으세요? 뇌신경 검사와 경부강직, 안저 검사를 하겠습니다."],
+    ["이경으로 귀 안을 보고 청력 검사를 할게요. 불편하면 말씀해 주세요."],
+    ["결막과 공막을 보고 편도와 코 안을 보겠습니다. 괜찮으실까요?"],
+  ]) {
+    const record = { topic: "어지럼", marks: allO() };
+    const changes = auditMarks(record, [u(base[0]), u("진찰"), ...said.map(u), a("(자발 안진: 수평 안진)")]);
+    assert.equal(record.marks.pe1, "O", said[0]);
+    assert.equal(record.marks.consent, "O", said[0]);
+    assert.ok(!changes.some((c) => /진찰 동작 발화 없음|구체적인 설명 없음/.test(c.reason)), said[0]);
+  }
+  // 진찰 말이 전혀 없으면 여전히 X
+  const none = { topic: "어지럼", marks: allO() };
+  auditMarks(none, [u(base[0]), u("진찰"), u("혈액검사와 CT를 해 보겠습니다.")]);
+  assert.equal(none.marks.pe1, "X");
+});

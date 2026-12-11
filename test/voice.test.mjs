@@ -67,3 +67,70 @@ test("고품질 목소리: 성별에 맞는 5개 중 하나, 노인은 느리게
   assert.equal(neuralSpeed({ age: 40 }, () => 0.5), 1.05);
   assert.equal(neuralSpeed({ age: 78 }, () => 0.5), 0.92);
 });
+
+// ---- 말로만 면담(손 안 쓰기, 2026-12-11) — 가짜 음성 인식으로 자동 보내기·다시 듣기·입력창 누르면 멈춤을 본다 ----
+import { mock } from "node:test";
+import { initVoice as initVoice2, AUTO_SEND_MS } from "../docs/voice.js";
+
+function fakeEnv() {
+  const recs = [];
+  class FakeRec {
+    constructor() { recs.push(this); this.started = false; }
+    start() { this.started = true; }
+    stop() { this.started = false; this.onend?.(); }
+    say(text) { this.onresult?.({ results: [[{ transcript: text }]] }); }
+  }
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  globalThis.window = { SpeechRecognition: FakeRec };
+  globalThis.navigator ??= {};
+  const el = () => { const t = new EventTarget(); t.classList = { add() {}, remove() {}, toggle() {} }; t.setAttribute = () => {}; return t; };
+  const input = el(); input.value = ""; input.focus = () => {};
+  const toggle = el(); toggle.checked = false;
+  return { recs, input, toggle, mic: el(), wrap: el() };
+}
+
+test("말로만 면담: 조용해지면 자동으로 보내고, 환자 답 뒤 다시 듣는다", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const env = fakeEnv();
+    const sent = [];
+    const v = initVoice2({ input: env.input, micButton: env.mic, handsToggle: env.toggle, handsWrap: env.wrap, onAutoSend: (t) => { sent.push(t); env.input.value = ""; v.stop(); }, onStatus: () => {} });
+    env.toggle.checked = true;
+    env.toggle.dispatchEvent(new Event("change"));
+    assert.equal(env.recs.length, 1, "켜는 순간 듣기 시작");
+    env.recs[0].say("언제부터 아프셨어요?");
+    mock.timers.tick(AUTO_SEND_MS - 100);
+    assert.deepEqual(sent, [], "아직 말하는 중일 수 있다");
+    mock.timers.tick(200);
+    assert.deepEqual(sent, ["언제부터 아프셨어요?"]);
+    v.listenIfHandsFree();
+    assert.equal(env.recs.length, 2, "환자 답 뒤 다시 듣는다");
+    // 보내기 전에 입력창을 누르면 보내지 않는다(잘못 받아 적은 말을 고치게)
+    env.recs[1].say("복부 압통이");
+    env.input.dispatchEvent(new Event("pointerdown"));
+    mock.timers.tick(AUTO_SEND_MS * 2);
+    assert.equal(sent.length, 1);
+    assert.equal(env.input.value, "복부 압통이");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("말로만 면담을 끄면 예전처럼 입력창에만 넣고 보내지 않는다", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const env = fakeEnv();
+    const sent = [];
+    const v = initVoice2({ input: env.input, micButton: env.mic, handsToggle: env.toggle, handsWrap: env.wrap, onAutoSend: (t) => sent.push(t), onStatus: () => {} });
+    env.mic.dispatchEvent(new Event("click"));
+    env.recs[0].say("어디가 불편하세요?");
+    mock.timers.tick(AUTO_SEND_MS * 3);
+    assert.deepEqual(sent, []);
+    assert.equal(env.input.value, "어디가 불편하세요?");
+    v.listenIfHandsFree();
+    assert.equal(env.recs.length, 1, "꺼져 있으면 다시 듣지 않는다");
+  } finally {
+    mock.timers.reset();
+  }
+});

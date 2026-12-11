@@ -70,7 +70,9 @@ export function computeStats(rows) {
     });
   }
 
-  const coverage = TOPICS.map((t) => {
+  // 술기(49-*)는 웹 면담·친구 연습에서 고를 수 없어 홈 진도(55개)에도 없다. 여기서도 빼야 "미실시" 수가 홈의 "미연습"과
+  // 맞는다(2026-12-11 점검: 홈 미연습 53개, 분석 미실시 56개). 예전 기록이 있는 술기만 남긴다.
+  const coverage = TOPICS.filter((t) => !t.num.startsWith("49") || byTopic.has(t.name)).map((t) => {
     const e = byTopic.get(t.name);
     if (!e) {
       return {
@@ -202,7 +204,7 @@ function renderSections(s) {
 
 
 // --- 케이스별 점수 ---
-// 케이스 뱅크 58개를 전부 한 줄씩 낸다. 해본 케이스는 누르면 회차별 점수가 펼쳐지고,
+// 연습할 수 있는 케이스(술기 빼고 55개)를 전부 한 줄씩 낸다. 해본 케이스는 누르면 회차별 점수가 펼쳐지고,
 // 회차마다 그때의 채점 결과·문진 전사를 볼 수 있다. 안 해본 케이스는 흐리게 한 줄로만 남는다.
 
 const CASE_SORTS = {
