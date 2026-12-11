@@ -17,3 +17,12 @@ test("'항목 (O): 근거' 형식에서도 대화에 없는 인용을 뺀다", (
   assert.doesNotMatch(out, /궁금해요/);
   assert.match(out, /가장 걱정되시는 건요/);
 });
+
+test("acuteOnset: 하루 안에 시작됐다는 환자 말만 급성으로 본다", async () => {
+  const { acuteOnset } = await import("../docs/scoring.js");
+  const a = (t) => acuteOnset([{ role: "assistant", text: t }]);
+  assert.equal(a("14시간 전쯤에요."), true);
+  assert.equal(a("오늘 아침에 TV를 보던 중에 갑자기 시작됐어요."), true);
+  assert.equal(a("1년 전쯤부터요."), false);
+  assert.equal(a("오늘 약 먹는 걸 깜빡했어요."), false);
+});
