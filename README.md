@@ -3,15 +3,39 @@
 이 저장소는 **한 번만 배포하면 됩니다.** 유저는 각자 Firebase 프로젝트를 만들 필요가 없고,
 배포된 주소에 가입만 하면 됩니다.
 
+사이트 주소는 **https://cpxpert.web.app** (Firebase Hosting) 입니다.
+
+## 기능 한눈에 (2026-12-11 기준)
+
+| 기능 | 어디서 | 하는 일 |
+|---|---|---|
+| AI 환자 면담 | 면담 탭 | 국시 CPX 주제의 AI 표준화환자와 문진·진찰·설명. 지시문(이름·나이·활력징후)은 면담 화면에 고정 |
+| 연습 / 시험 모드 | 면담 시작 화면 | 시험 모드는 방금 받은 답만 보이고 평가 뒤에 전체 공개 |
+| 시간 제한·알림 소리 | 면담 시작 화면 | 10·12·15분. 끝나기 2분 전과 끝날 때 짧은 소리와 진동 (`docs/chime.js`) |
+| 말로 면담 | 면담 화면 | 🎤 음성 입력, 환자 목소리 읽어 주기, 말로만 면담(자동 보내기·다시 듣기). 모두 브라우저 안에서 처리 (`docs/voice.js`, `docs/neuralVoice.js`) |
+| 항목별 채점·대화 확인 보정 | 평가 창 | 병력 60·진찰 20·관계 20. AI 마크를 대화와 맞춰 다시 계산 (`docs/scoring.js`, 워커에 사본) |
+| 임상추론 코칭 | 평가 창 | 감별진단·검사·처치·설명 세 칸 조언, 점수와 무관 (`docs/coaching.js`) |
+| 놓친 항목 카드 | 공부 탭·평가 창·홈 | X·△ 받은 항목을 간격 반복 카드로 복습. 진도는 브라우저 localStorage (`docs/flashcards.js`) |
+| 공부 가이드 | 공부 탭 | 주제별 감별표·채점표 항목·진찰 방법 카드, 나쁜 소식 전하기 SPIKES 가이드 (`docs/study/`, 워커 카드에서 자동 생성) |
+| 친구 연습 | 홈·면담 시작 화면 | AI 없이 사람이 환자·채점자. 학생 기기는 방 코드로 `door.html` 의 지시문만 봄 (`docs/friend.js`) |
+| 기록·분석 | 기록·분석 탭 | 회차별 점수·면담 내용, .md/PDF 내려받기, 주제별 성적 추이 |
+| ICM 대비 모의고사 | 홈 (관리자 스위치) | 시험 범위 주제 2문제 연속 면담 (실험 기능) |
+| 게임 | 위쪽 "게임" | MedMantle·길 건너 친구들·테트리스·2048, 랭킹 |
+
+유저용 안내는 사이트 안 **이용 방법** 화면(설정 → 이용 방법)에 있습니다. 기능을 바꾸면 그 화면도 함께 고칩니다.
+
 전체 구조:
 
 ```
-Claude Code (유저 PC)          Cloudflare Worker            Firebase
-  cpx 플러그인                    자격증명 보관 안 함           Auth + Firestore
-  └ Stop 훅 ──평가 감지──▶  페어링 토큰 → ID token ──▶  records/{id} 생성
-                                                              ▲
-                                          웹 기록판(GitHub Pages)에서 조회 ─┘
+브라우저 (cpxpert.web.app)          Cloudflare Worker (cpx-worker)         Firebase
+  면담·채점 화면  ──면담 요청──▶   AI 환자 연기·채점                  Auth + Firestore
+  (음성은 기기 안에서 처리)          Workers AI → Gemini → OpenRouter
+       │                            D1 에 면담 세션·사용량
+       └──── 로그인 계정으로 기록을 직접 씀 ─────────────────────────▶  records/{id}
 ```
+
+예전에는 Claude Code 플러그인의 Stop 훅이 워커로 결과를 올렸지만, 플러그인은 2026-11 에 폐기했습니다.
+아래 일부 절(데이터 구조의 `source: plugin`, 연결 코드 등)에는 그 시절 설명이 남아 있습니다.
 
 ---
 
@@ -225,7 +249,7 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 
 | 파일 | 하는 일 |
 |---|---|
-| `docs/index.html` | 화면 뼈대. 대시보드는 내 기록 / 분석 / Claude / 오류 제보 / 이용 방법 / 설정 (+관리자) 탭 |
+| `docs/index.html` | 화면 뼈대. 홈 / 면담 / 공부 / 기록 / 분석 / 게임 / 친구 연습 / 오류 제보 / 이용 방법 / 설정 (+관리자) |
 | `docs/app.js` | Firebase 인증·구독, 기록 표, 검색·필터·정렬, 기록 상세 모달, 테마 토글, 관리자 화면 |
 
 웹앱은 이제 기록을 만들지 않고 읽고 지우기만 합니다. "직접 입력하기" 폼은 2026-08-29 에 뺐습니다
@@ -236,6 +260,14 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 | `docs/image.js` | 제보에 붙일 이미지를 브라우저에서 줄이고 조각내기 |
 | `docs/topics.js` | 케이스 뱅크 목록(58개)과 이름 맞추기 |
 | `docs/style.css` | 색 토큰(라이트/다크), 컴포넌트, 좁은 화면 대응 |
+| `docs/interview.js` | 면담 화면(시작 설정·대화·진찰·평가 요청). 지시문은 `doorView.js`, 결과 창은 `evalView.js` |
+| `docs/scoring.js` | 채점 규칙 원본(대화 확인 보정). 워커 `src/shared/scoring.js` 는 이 파일의 사본 |
+| `docs/coaching.js` | 평가문의 "임상추론 코칭" 세 칸을 찾아 그리기 |
+| `docs/study.js`, `docs/flashcards.js` | 공부 탭과 놓친 항목 카드(간격 반복, 진도는 localStorage) |
+| `docs/voice.js`, `docs/neuralVoice.js` | 음성 입력·환자 목소리·말로만 면담 (Web Speech API, WebGPU 기기는 고품질 목소리) |
+| `docs/chime.js` | 시간 제한 2분 전·끝 알림 소리 |
+| `docs/friend.js`, `docs/friendView.js`, `docs/door.html` | 친구 연습(관찰자 채점)과 학생용 지시문 쪽 |
+| `docs/home.js`, `docs/game.js` | 홈 화면, 게임 화면 |
 
 `analytics.js` 는 Firestore 를 직접 만지지 않습니다. `app.js` 가 넘겨준 기록 배열만 받아 계산하므로,
 집계 로직은 브라우저 없이도 노드에서 그대로 불러 검증할 수 있습니다.
