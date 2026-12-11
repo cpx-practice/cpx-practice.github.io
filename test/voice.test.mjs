@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speakableText } from "../docs/voice.js";
+import { speakableText, speechChunks, fixMedTerms } from "../docs/voice.js";
 
 test("환자 목소리는 환자 말만 읽는다 — 괄호 서술·진찰 소견·이모지는 빼고", () => {
   assert.equal(speakableText("어제부터 배가 아파요."), "어제부터 배가 아파요.");
@@ -84,7 +84,7 @@ function fakeEnv() {
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   globalThis.window = { SpeechRecognition: FakeRec };
   globalThis.navigator ??= {};
-  const el = () => { const t = new EventTarget(); t.classList = { add() {}, remove() {}, toggle() {} }; t.setAttribute = () => {}; return t; };
+  const el = () => { const t = new EventTarget(); t.classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; t.setAttribute = () => {}; return t; };
   const input = el(); input.value = ""; input.focus = () => {};
   const toggle = el(); toggle.checked = false;
   return { recs, input, toggle, mic: el(), wrap: el() };
@@ -133,4 +133,58 @@ test("말로만 면담을 끄면 예전처럼 입력창에만 넣고 보내지 �
   } finally {
     mock.timers.reset();
   }
+});
+
+// ---- 무료 음성 개선(2026-12-11): 문장 단위로 바로 읽기, 진찰 말 받아쓰기 교정, 말로만 면담이면 환자 목소리도 켜기 ----
+test("speechChunks: 문장 끝 부호 뒤에서 자르고, 짧은 조각은 붙이고, 소수점은 자르지 않는다", () => {
+  assert.deepEqual(speechChunks("네. 어제 저녁부터 배가 아파요. 열은 37.8도까지 났어요! 토는 안 했고요?"), ["네. 어제 저녁부터 배가 아파요.", "열은 37.8도까지 났어요!", "토는 안 했고요?"]);
+  assert.deepEqual(speechChunks("아파요"), ["아파요"]);
+  assert.deepEqual(speechChunks(""), []);
+});
+
+test("fixMedTerms: 갈라 적힌 진찰·검사 말을 붙이고, 일반 말은 그대로 둔다", () => {
+  assert.equal(fixMedTerms("롬 버그 검사와 딕스 홀 파이크 하겠습니다"), "롬버그 검사와 딕스-홀파이크 하겠습니다");
+  assert.equal(fixMedTerms("반발 통 있는지 보고 청 진하겠습니다"), "반발통 있는지 보고 청진하겠습니다");
+  assert.equal(fixMedTerms("심 전도랑 씨티 찍고 엠알아이도"), "심전도랑 CT 찍고 MRI도");
+  assert.equal(fixMedTerms("생년 월일 말씀해 주세요"), "생년월일 말씀해 주세요");
+  for (const t of ["혈압 통제가 잘 되세요?", "시티에 사세요?", "시진 씨 맞으세요?", "오늘 진료 보겠습니다"]) assert.equal(fixMedTerms(t), t);
+});
+
+function fakeSynth() {
+  const spoken = [];
+  const ko = { name: "Google 한국의", lang: "ko-KR", voiceURI: "Google 한국의" };
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  const synth = Object.assign(new EventTarget(), { getVoices: () => [ko], speak: (u) => spoken.push(u), cancel: () => {} });
+  globalThis.window.speechSynthesis = synth;
+  return spoken;
+}
+
+test("기기 목소리: 문장마다 따로 읽고, 마지막 문장이 끝나야 다 읽은 것으로 본다", async () => {
+  const env = fakeEnv();
+  const spoken = fakeSynth();
+  const tts = env.toggle; // 읽어 주기 칸
+  tts.checked = true;
+  globalThis.localStorage.setItem("cpx.iv.tts", "1");
+  const v = initVoice2({ input: env.input, micButton: env.mic, ttsToggle: tts, ttsWrap: env.wrap, onStatus: () => {} });
+  let done = false;
+  v.speak("(배를 움켜쥐며) 어제부터 아파요. 오른쪽 아래가 제일 아파요.").then(() => (done = true));
+  assert.deepEqual(spoken.map((u) => u.text), ["어제부터 아파요.", "오른쪽 아래가 제일 아파요."]);
+  spoken[0].onend?.();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(done, false, "첫 문장만 끝났다");
+  spoken[1].onend();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(done, true);
+});
+
+test("말로만 면담을 켜면 꺼져 있던 환자 목소리도 함께 켠다", () => {
+  const env = fakeEnv();
+  fakeSynth();
+  const tts = Object.assign(new EventTarget(), { checked: false });
+  const hands = env.toggle;
+  initVoice2({ input: env.input, micButton: env.mic, ttsToggle: tts, ttsWrap: env.wrap, handsToggle: hands, handsWrap: env.wrap, onAutoSend: () => {}, onStatus: () => {} });
+  hands.checked = true;
+  hands.dispatchEvent(new Event("change"));
+  assert.equal(tts.checked, true);
+  assert.equal(globalThis.localStorage.getItem("cpx.iv.tts"), "1");
 });
