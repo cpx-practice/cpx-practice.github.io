@@ -108,18 +108,23 @@ function jumpNav(d) {
   return `<nav class="st-jump" aria-label="이 주제 바로가기">${items.map(([id, label]) => `<a href="#" data-jump="${id}">${esc(label)}</a>`).join("")}</nav>`;
 }
 
+// 진단을 가리는 주제가 아니라 상황을 다루는 주제 — 나쁜 소식 전하기는 시나리오가 "감별 진단"이 아니라 전할 상황이다(2026-12-09 3차 점검).
+const SITUATION_TOPICS = new Set(["12-breaking-bad-news"]);
+const dxWord = (key) => (SITUATION_TOPICS.has(key) ? "상황" : "감별 진단");
+
 // 사람이 쓴 면담 가이드 — 한눈에 보기, 단계별 질문 흐름, 감별 비교표, 놓치기 쉬운 것.
-function guideHtml(g) {
+function guideHtml(g, key = "") {
   if (!g) return "";
+  const situ = SITUATION_TOPICS.has(key);
   const sm = g.summary || {};
   const summary =
     `<div class="guide-summary">` +
     // 항목 안에도 "고령·흡연"처럼 가운뎃점이 있어, " · "로 이어 붙이면 어디서 끊기는지 읽기 어려웠다 — 응급은 한 줄씩, 흔한 원인은 칩으로.
     (sm.emergency?.length
-      ? `<div class="guide-row"><span class="tag tag-danger">먼저 가릴 응급</span><ul class="guide-emergency">${sm.emergency.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`
+      ? `<div class="guide-row"><span class="tag tag-danger">${situ ? "먼저 챙길 것" : "먼저 가릴 응급"}</span><ul class="guide-emergency">${sm.emergency.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`
       : "") +
     (sm.common?.length
-      ? `<div class="guide-row"><span class="tag">흔한 원인</span><span class="guide-chips">${sm.common.map((x) => `<span class="guide-chip">${esc(x)}</span>`).join("")}</span></div>`
+      ? `<div class="guide-row"><span class="tag">${situ ? "나오는 상황" : "흔한 원인"}</span><span class="guide-chips">${sm.common.map((x) => `<span class="guide-chip">${esc(x)}</span>`).join("")}</span></div>`
       : "") +
     (sm.strategy ? `<p class="guide-strategy">${esc(sm.strategy)}</p>` : "") +
     `</div>`;
@@ -190,7 +195,7 @@ function guideHtml(g) {
   return (
     `<h3 id="st-summary">한눈에 보기</h3>${summary}` +
     (script
-      ? `<h3 id="st-script">면담 순서</h3><p class="hint">실제로 물을 순서입니다. 질문 아래 작은 글씨는 답에 따라 생각할 진단, 빨간 <b>배제</b> 표시는 이 주제의 출제 진단이 아니어도 그 질문으로 꼭 지워야 하는 질환입니다.</p>` +
+      ? `<h3 id="st-script">면담 순서</h3><p class="hint">${situ ? "실제로 말할 순서입니다. 말 아래 작은 글씨는 그 말을 하는 이유와 환자 반응에 따라 이어 갈 방법입니다." : "실제로 물을 순서입니다. 질문 아래 작은 글씨는 답에 따라 생각할 진단, 빨간 <b>배제</b> 표시는 이 주제의 출제 진단이 아니어도 그 질문으로 꼭 지워야 하는 질환입니다."}</p>` +
         `<p class="guide-callout">실제 면담에서는 <b>한 번에 하나씩</b> 묻습니다. 여기 한 번호에 묶인 질문과 <span class="one-by-one">하나씩</span> 표시가 붙은 항목은 확인할 내용을 모아 둔 것이니, 면담 때는 따로따로 물어 보세요. 한 문장에 두세 개를 묶어 물으면 채점에서 감점됩니다.</p>` +
         `<label class="script-toggle"><input type="checkbox" id="stHideToggle"${hideOn() ? " checked" : ""}> 가리기 모드 <span class="hint">— 해설을 가리고, 질문을 눌러 확인합니다</span></label>` +
         `<div class="script${hideOn() ? " hide-hints" : ""}" id="stScript">${script}</div>`
@@ -199,7 +204,7 @@ function guideHtml(g) {
       ? `<h3 id="st-flow">면담 흐름</h3><p class="hint">위에서 아래 순서로 묻습니다. 환자의 답에 따라 오른쪽 진단 쪽으로 좁혀집니다.</p>` +
         `<div class="table-wrap"><table class="study-table flow-table"><colgroup><col class="c-step"><col class="c-ask"><col class="c-if"><col class="c-dx"></colgroup><thead><tr><th>단계</th><th>이렇게 묻는다</th><th>이런 답이면</th><th>생각할 진단</th></tr></thead><tbody>${flow}</tbody></table></div>`
       : "") +
-    (compare ? `<h3 id="st-compare">감별 비교표</h3>${compare}` : "") +
+    (compare ? `<h3 id="st-compare">${situ ? "상황별 비교표" : "감별 비교표"}</h3>${compare}` : "") +
     (pit ? `<h3 id="st-pitfalls">놓치기 쉬운 것</h3>${pit}` : "")
   );
 }
@@ -315,7 +320,7 @@ function gridHtml(topics, rows, { flat = false } = {}) {
     const q = normalizeTopic([t.name, ...(matchTopic(t.name)?.aliases || [])].join(" "));
     return `<button type="button" class="tg-card${st ? "" : " is-new"}" data-key="${esc(t.key)}" data-q="${esc(q)}">` +
       `<span class="tg-name">${esc(t.name)}</span>` +
-      `<span class="tg-sub">감별 진단 ${t.count}개</span>` +
+      `<span class="tg-sub">${dxWord(t.key)} ${t.count}개</span>` +
       `<span class="tg-meta">${meta}</span></button>`;
   };
   return (
@@ -608,10 +613,10 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
       const topicName = select.selectedOptions[0]?.dataset.name || d.topic || "";
       body.innerHTML =
         `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
-        `<h2 class="st-title">${esc(topicName)}</h2><p class="hint st-title-sub">감별 진단 ${d.scenarios.length}가지</p>` +
+        `<h2 class="st-title">${esc(topicName)}</h2><p class="hint st-title-sub">${dxWord(d.key)} ${d.scenarios.length}가지</p>` +
         jumpNav(d) +
         (d.guide
-          ? guideHtml(d.guide)
+          ? guideHtml(d.guide, d.key)
           : `<h3>감별 진단 ${d.scenarios.length}가지</h3>${dxList}<p class="hint">면담에서는 이 가운데 하나가 무작위로 나옵니다. 이 주제의 면담 흐름 가이드는 준비 중입니다.</p>`) +
         examsHtml +
         `<h3 id="st-matrix">진단별 단서 비교</h3><p class="hint">면담에서 환자가 실제로 말하는 내용과 진찰 소견입니다. 진단을 하나씩 골라 보거나, 전체 표로 견주어 볼 수 있습니다.</p>` +
