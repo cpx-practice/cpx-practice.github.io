@@ -1422,7 +1422,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           record = serverAudit.record;
           changes = serverAudit.changes;
         } else {
-          changes = reconcileRecord(record).concat(
+          changes = reconcileRecord(record, history.slice(0, -1)).concat(
             auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic), vitals: doorNow && doorNow.vitals, age: doorNow && doorNow.age })
           );
         }
