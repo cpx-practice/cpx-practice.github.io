@@ -34,6 +34,14 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
     return `<div class="uw"><div class="uw-bars" role="img" aria-label="최근 25시간 시간대별 뉴런">${bars}</div><p class="hint">시간대별 뉴런(한국 시간, 왼쪽이 25시간 전) · ${reopen}</p></div>`;
   }
 
+  // 충전금(OpenRouter) 사용액(달러). 면담 한 번은 센트 아래라 작은 값은 소수 넷째 자리까지 보인다.
+  const usd = (v) => {
+    const n = Number(v) || 0;
+    return `$${n >= 1 ? n.toFixed(2) : n.toFixed(4)}`;
+  };
+  // 이 면담·이 날이 충전금을 썼을 때만 붙이는 작은 표시 (중간에 충전금으로 넘어간 면담도 금액이 남는다).
+  const costTag = (v) => (Number(v) > 0 ? ` <small>(충전금 ${usd(v)})</small>` : "");
+
   function renderAiUsage(status, usage) {
     const sessions = Array.isArray(usage.sessions) ? usage.sessions : [];
     const cap = status?.capNeurons || 0;
@@ -45,6 +53,8 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
     const tout = sum("tokensOut");
     const modelTurns = sum("modelTurns");
     const localTurns = sum("localTurns");
+    const paid = sessions.filter((s) => Number(s.costUsd) > 0);
+    const cost = sum("costUsd");
     $("aiUsageSummary").innerHTML =
       `뉴런(최근 24시간) <b>${nf(used)}</b> / ${nf(cap)} (${pct}%) · 남은 양 ${nf(Math.max(0, cap - used))}<br>` +
       // Cloudflare 가 한도 비슷한 오류를 내면 워커가 그날 뉴런을 상한으로 고정한다 — 그때의 오류 원문(진짜 하루 한도였는지 판단용).
@@ -67,6 +77,9 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
               : `연결 <b>실패</b> (${usage.openrouter.probe.status} ${escapeHtml(usage.openrouter.probe.detail || "")})`
             : "연결 미확인") +
           "<br>"
+        : "") +
+      (paid.length
+        ? `오늘 충전금 사용 <b>${usd(cost)}</b> (충전금을 쓴 면담 ${nf(paid.length)}회, 1회 평균 ${usd(cost / paid.length)})<br>`
         : "") +
       (withTokens.length
         ? `토큰 <b>${nf(tin + tout)}</b> (입력 ${nf(tin)} + 출력 ${nf(tout)}) — 토큰 집계가 있는 면담 ${withTokens.length}/${sessions.length}회 기준`
@@ -109,7 +122,7 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
         : "-";
       const tr = document.createElement("tr");
       tr.innerHTML =
-        `<td>${escapeHtml(when)}</td><td>${escapeHtml(who(s.uid))}</td><td>${escapeHtml(s.topic || "-")}${s.backend === "gemini" ? " <small>(Gemini)</small>" : ""}</td>` +
+        `<td>${escapeHtml(when)}</td><td>${escapeHtml(who(s.uid))}</td><td>${escapeHtml(s.topic || "-")}${s.backend === "gemini" ? " <small>(Gemini)</small>" : ""}${costTag(s.costUsd)}</td>` +
         `<td class="num">${nf(s.tokensIn)}</td><td class="num">${nf(s.tokensOut)}</td>` +
         `<td class="num">${nf(s.neurons)}</td><td class="num">${nf(s.modelTurns)} / ${nf(s.localTurns)}</td>`;
       body.appendChild(tr);
@@ -174,7 +187,7 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
             `<td>${escapeHtml(dayLabel(r.day))}${r.day === today ? " <small>오늘</small>" : ""}</td>` +
             `<td class="num"><span class="mini-bar" style="--w:${Math.round(((r.sessions || 0) / max) * 100)}%"></span>${nf(r.sessions || 0)}</td>` +
             `<td class="num">${nf(r.neurons || 0)}</td><td class="num">${nf((r.tokensIn || 0) + (r.tokensOut || 0))}</td>` +
-            `<td class="num">${nf(r.gemini || 0)}</td><td class="num">${nf(r.openrouter || 0)}</td><td class="num">${nf(r.users || 0)}</td></tr>`
+            `<td class="num">${nf(r.gemini || 0)}</td><td class="num">${nf(r.openrouter || 0)}${Number(r.costUsd) > 0 ? ` <small>${usd(r.costUsd)}</small>` : ""}</td><td class="num">${nf(r.users || 0)}</td></tr>`
         )
         .join("");
     } catch (err) {
@@ -197,7 +210,7 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
         `<div class="day-detail-head"><h3 class="sub-h">${escapeHtml(dayLabel(day))} 세부</h3>` +
         `<button type="button" class="btn ghost small" data-day-close>닫기</button></div>` +
         `<p class="hint">면담 ${nf(s.sessions)}회 · AI가 답한 ${nf(s.modelTurns)}턴 · 서버가 답한 ${nf(s.localTurns)}턴 · 뉴런 ${nf(s.neurons)} · ` +
-        `토큰 ${nf(s.tokensIn + s.tokensOut)} (입력 ${nf(s.tokensIn)} + 출력 ${nf(s.tokensOut)}) · Gemini ${nf(s.gemini)}회 · 충전금 ${nf(s.openrouter)}회</p>` +
+        `토큰 ${nf(s.tokensIn + s.tokensOut)} (입력 ${nf(s.tokensIn)} + 출력 ${nf(s.tokensOut)}) · Gemini ${nf(s.gemini)}회 · 충전금 ${nf(s.openrouter)}회${Number(s.costUsd) > 0 ? ` · 충전금 사용 <b>${usd(s.costUsd)}</b>` : ""}</p>` +
         (users.length
           ? `<h4 class="day-h">계정별</h4><div class="table-scroll"><table><thead><tr><th>사용자</th><th class="num">면담</th><th class="num">입력 토큰</th>` +
             `<th class="num">출력 토큰</th><th class="num">뉴런</th><th class="num">Gemini</th><th class="num">충전금</th></tr></thead><tbody>` +
@@ -205,7 +218,7 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
               .map(
                 ([uid, a]) =>
                   `<tr><td>${escapeHtml(usageWho(uid))}</td><td class="num">${nf(a.sessions)}</td><td class="num">${nf(a.tokensIn)}</td>` +
-                  `<td class="num">${nf(a.tokensOut)}</td><td class="num">${nf(a.neurons)}</td><td class="num">${nf(a.gemini)}</td><td class="num">${nf(a.openrouter)}</td></tr>`
+                  `<td class="num">${nf(a.tokensOut)}</td><td class="num">${nf(a.neurons)}</td><td class="num">${nf(a.gemini)}</td><td class="num">${nf(a.openrouter)}${Number(a.costUsd) > 0 ? ` <small>${usd(a.costUsd)}</small>` : ""}</td></tr>`
               )
               .join("") +
             `</tbody></table></div>`
@@ -222,7 +235,7 @@ export function initAdminUsage({ $, auth, endpoint: INTERVIEW_ENDPOINT, getUsers
                   : "-";
                 const via = x.backend === "gemini" ? " <small>(Gemini)</small>" : x.backend === "openrouter" ? " <small>(충전금)</small>" : "";
                 return (
-                  `<tr><td>${escapeHtml(when)}</td><td>${escapeHtml(usageWho(x.uid))}</td><td>${escapeHtml(x.topic || "-")}${via}</td>` +
+                  `<tr><td>${escapeHtml(when)}</td><td>${escapeHtml(usageWho(x.uid))}</td><td>${escapeHtml(x.topic || "-")}${via}${costTag(x.costUsd)}</td>` +
                   `<td class="num">${nf(x.tokensIn)}</td><td class="num">${nf(x.tokensOut)}</td><td class="num">${nf(x.neurons)}</td>` +
                   `<td class="num">${nf(x.modelTurns)} / ${nf(x.localTurns)}</td></tr>`
                 );
