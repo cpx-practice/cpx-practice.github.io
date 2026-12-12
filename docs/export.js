@@ -150,6 +150,7 @@ export function tabulateEvaluation(md) {
 
 // auditMarks 가 낮춘 항목을 채점문의 항목 줄에도 반영한다 — 점수 합계는 조정 후 값인데 표만 AI 의 원래 표시로 남지 않게.
 // changes: [{label, from, to, reason}]. 근거 끝에 "(대화 확인 조정: 이유)" 를 덧붙여 평가와 근거가 어긋나 보이지 않게 한다.
+const RANK = { X: 0, "△": 1, O: 2 };
 export function applyMarkChanges(md, changes) {
   if (!changes || !changes.length) return String(md || "");
   const byKey = new Map();
@@ -167,6 +168,8 @@ export function applyMarkChanges(md, changes) {
       const c = byKey.get(lookupItem(m[1]).key);
       if (!c) return raw;
       const note = `대화 확인 조정: ${c.reason}`;
+      // 대화 확인으로 올린 칸은 AI 근거가 깎은 이유("생년월일을 묻지 않음")라 O 옆에 그대로 두면 거꾸로 읽힌다 — 확인 메모만 남긴다(2026-12-12).
+      if (RANK[c.to] > RANK[c.from]) return `${line.replace(/([:：]\s*\**\s*)(O|△|X|N|해당없음)(\**)[\s\S]*$/, `$1${c.to}$3`)} (${note})`;
       let out = line.replace(/([:：]\s*\**\s*)(O|△|X|N|해당없음)/, `$1${c.to}`);
       // 근거가 "(…)" 로 감싸진 형식이면 닫는 괄호 앞에, 아니면 끝에 붙인다.
       if (m[3] !== undefined && /[)）]\s*$/.test(out)) out = out.replace(/([)）])(\s*)$/, `; ${note}$1$2`);
