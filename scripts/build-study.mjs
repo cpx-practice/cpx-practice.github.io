@@ -33,17 +33,37 @@ const index = read(join(CASES, "index.json"));
 
 // 인물 카드에서 채워지는 슬롯 (sampleCase.js 의 auto 와 같은 이름). 공부 자료에는 특정 인물이 없으므로
 // 성별에 따라 갈리는 말은 둘 다, 음주·흡연은 시나리오 제약이 말해 주는 만큼만 적는다.
-const ALCOHOL = { heavy: "술을 많이 마셔요.", drinker: "술을 마셔요.", notHeavy: "술은 많이 마시지 않아요.", never: "술은 안 마셔요." };
-const SMOKING = { heavy: "담배를 오래 많이 피웠어요.", current: "담배를 피워요.", notCurrent: "지금은 담배를 안 피워요.", never: "담배는 안 피워요." };
+const ALCOHOL = { heavy: "술을 많이 마셔요.", drinker: "술을 마셔요.", social: "술은 가끔 조금 마셔요.", notHeavy: "술은 많이 마시지 않아요.", never: "술은 안 마셔요." };
+const SMOKING = { heavy: "담배를 오래 많이 피웠어요.", current: "담배를 피워요.", ever: "담배를 피워요(또는 예전에 피웠어요).", notCurrent: "지금은 담배를 안 피워요.", never: "담배는 안 피워요." };
+// 시나리오가 requiredRisk 로 흡연·음주를 꼭 넣는 경우(워커 sampleCase.js drawPerson 과 같은 규칙).
+// 예전에는 constraints.smoking·alcohol 만 봐서, 흡연이 필수인 COPD·방광암 환자도 "흡연력은 환자마다 다름"으로 나왔다(2026-12-13 검토).
+const HABIT_RISK = { 흡연: "smoke", smoking: "smoke", "흡연:heavy": "smokeHeavy", "smoking:heavy": "smokeHeavy", 음주: "drink", alcohol: "drink", 과음: "drinkHeavy" };
+function forcedHabits(c) {
+  const req = c?.requiredRisk || [];
+  const need = parseInt(c?.requiredRiskMin ?? 0, 10);
+  const habits = req.filter((r) => HABIT_RISK[r]);
+  // 워커는 [흡연·음주 각각, 지병 묶음 하나] 가운데 need 개를 뽑는다. 모두 뽑힐 때만 확실하다.
+  const pool = habits.length + (req.length > habits.length ? 1 : 0);
+  return new Set(need && need >= pool ? habits.map((r) => HABIT_RISK[r]) : []);
+}
 function personaSlots(c) {
+  const forced = forcedHabits(c);
+  // 카드가 정한 문구(smokingLabel·alcoholLabel)가 있으면 워커 smokingSay·alcoholSay 와 같은 말로 쓴다.
+  const alc = c?.alcoholLabel;
+  const alcoholLabelSay = (verb) => `술은 ${alc}${alc.endsWith("이상") ? "" : " 정도"} ${verb}.`;
+  const alcohol =
+    ALCOHOL[c?.alcohol] || (forced.has("drinkHeavy") && ALCOHOL.heavy) || (forced.has("drink") && ALCOHOL.drinker) || "(음주량은 환자마다 다름)";
+  const smoking =
+    SMOKING[c?.smoking] || (forced.has("smokeHeavy") && SMOKING.current) || (forced.has("smoke") && SMOKING.ever) || "(흡연력은 환자마다 다름)";
   return {
     olderBro: "형(오빠)",
     olderSis: "누나(언니)",
     spouse: "남편(아내)",
     inlaws: "처가(시댁)",
-    alcoholSay: ALCOHOL[c?.alcohol] || "(음주량은 환자마다 다름)",
-    alcoholSayHon: ALCOHOL[c?.alcohol] || "(음주량은 환자마다 다름)",
-    smokingSay: SMOKING[c?.smoking] || "(흡연력은 환자마다 다름)",
+    alcoholSay: alc ? alcoholLabelSay("마셔요") : alcohol,
+    // 보호자가 환자를 두고 하는 말(높임) — 워커 alcoholSayHon 처럼 "드세요".
+    alcoholSayHon: alc ? alcoholLabelSay("드세요") : alcohol.replace(/마셔요/, "드세요").replace(/마시지 않아요/, "드시지 않아요"),
+    smokingSay: c?.smokingLabel ? `담배는 ${c.smokingLabel} 피워요.` : smoking,
   };
 }
 
@@ -53,7 +73,8 @@ function personaSlots(c) {
 function fill(text, vars) {
   let t = String(text ?? "");
   for (let i = 0; i < 3 && /\{\{\w+\}\}/.test(t); i++) t = fillOnce(t, vars);
-  return t;
+  // 슬롯 둘이 붙어 있으면 "(환자마다 다름)3주 전"처럼 붙어 나온다. 조사(을·를·으로…)가 이어지는 경우만 붙여 둔다.
+  return t.replace(/\((환자마다 다름|없는 환자도 있음)\)(?=[^\s.,)·을를이가은는으로에의과와도])/g, "($1) ").replace(/ {2,}/g, " ");
 }
 function slotText(v) {
   if (v && typeof v === "object" && !Array.isArray(v)) return String(v.text ?? v.label ?? "…");
@@ -66,6 +87,14 @@ function fillOnce(text, vars) {
     if (!Array.isArray(v)) return slotText(v);
     const vals = [...new Set(v.map(slotText))];
     if (vals.length === 1) return vals[0];
+    // 빈 값이 섞인 변주(예: 열성 경련 병력이 있거나 없거나)는 있는 쪽을 보여 주고 없는 환자도 있다고 적는다.
+    // 예전에는 첫 값(빈 문자열)만 써서 "(환자마다 다름) (환자마다 다름)"처럼 내용 없이 나왔다(2026-12-13 검토).
+    const some = vals.filter((x) => x.trim());
+    if (some.length < vals.length) {
+      if (!some.length) return "";
+      const body = some.length === 1 || some.every((x) => x.length <= 12) ? some.join(" / ") : some[0];
+      return `${body.trim()} (없는 환자도 있음) `;
+    }
     const nums = vals.map(Number);
     if (nums.every((n) => Number.isFinite(n))) return `${Math.min(...nums)}~${Math.max(...nums)}`;
     if (vals.every((x) => x.length <= 12 && !/\{\{/.test(x))) return vals.join(" / ");
