@@ -814,6 +814,17 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   color: var(--muted);
 }
 
+/* ---------- 내 메모 (myMemo.js) — 기록 상세와 결과 창 ---------- */
+.my-memo { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
+#ivResultBody .my-memo { margin-top: 14px; }
+.my-memo-label { display: block; margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.my-memo textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.6em; font: inherit; font-size: 0.9rem; line-height: 1.5; }
+.my-memo-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.my-memo-row .hint { font-size: 0.78rem; }
+.fc-memo { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--muted); border-radius: 4px; background: var(--inset); line-height: 1.55; overflow-wrap: anywhere; }
+.fc-memo .tag { display: inline-block; margin-right: 4px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+@media print { .my-memo-row { display: none; } .my-memo { border: 0; padding: 0; background: none; } }
+
 /* ---------- 인쇄 = PDF로 저장 ----------
    PDF 라이브러리를 싣는 대신 브라우저 인쇄로 넘긴다. 한글이 그대로 나오고
    글자가 선택·검색되는 PDF 가 만들어진다.

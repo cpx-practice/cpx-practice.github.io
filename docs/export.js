@@ -260,6 +260,7 @@ export function recordToMarkdown(r) {
   if (sect.length) meta.push(`- 영역별: ${sect.map(([n, v, m]) => `${n} ${v}/${m}`).join(" · ")}`);
   if (r.grade) meta.push(`- 등급: ${r.grade}`);
   if (r.note) meta.push(`- 총평: ${r.note}`);
+  if (r.myMemo) meta.push(`- 내 메모: ${String(r.myMemo).replace(/\n+/g, " / ")}`);
   out.push(...meta, "");
 
   // 기록 블록은 점수를 넘기려고 붙는 JSON 이라 사람이 읽을 것이 아니다.

@@ -14,7 +14,8 @@
 // 채점이 끝나면 plugin 업로드와 같은 모양의 문서를 records/recordDetails 에 직접 쓴다
 // (여기는 브라우저 세션이라 Firebase Auth 로 이미 로그인돼 있으므로 워커를 거칠 필요가 없다).
 
-import { doc, collection, setDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, collection, setDoc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { memoBoxHtml, activateMemoBox, bindMemo } from "./myMemo.js";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { chunkText } from "./image.js";
@@ -761,6 +762,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // 결과 창의 "같은 주제로 다시" · "무작위로 새 면담" — 이 면담을 끝내고 그 주제로 곧바로 새 면담을 시작한다.
   // 같은 주제여도 시나리오는 다시 무작위로 뽑힌다.
+  bindMemo($("ivResultBody"), (id, text) => updateDoc(doc(db, "records", id), { myMemo: text }));
   $("ivResultBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-again]");
     if (!b) return;
@@ -798,6 +800,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       timing,
       evidence,
     });
+    // 내 메모 — 기록이 저장되면(saveRecord) 저장 단추가 열린다.
+    $("ivResultBody").insertAdjacentHTML("beforeend", memoBoxHtml(""));
     $("ivResultBody").dataset.topic = topic || "";
     $("ivResultBody").scrollTop = 0;
     evalDone = true;
@@ -1455,7 +1459,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
         showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence });
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
-        await saveRecord(record, shown);
+        const savedId = await saveRecord(record, shown);
+        activateMemoBox($("ivResultBody"), savedId);
         addBubble("__note", "채점 결과가 \"기록\" 탭에 저장되었습니다.");
         systemPrompt = null; // 이 면담은 끝 — 새로 시작해야 다음 메시지가 된다
       } else if (WALKOUT_REPLY.test(shown.trim())) {
@@ -1559,6 +1564,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     // 본문을 먼저 쓴다 — 목록(records)에 보이는데 열면 본문이 없는 기록이 생기지 않게.
     await setDoc(doc(db, "recordDetails", docId), detail);
     await setDoc(doc(db, "records", docId), rec);
+    return docId;
   }
 
   // ---------------- 관리자 점검용: 시나리오 고르기 ----------------

@@ -52,6 +52,7 @@ import {
   limit,
   getCountFromServer,
   writeBatch,
+  updateDoc,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 import { renderAnalytics } from "./analytics.js";
@@ -60,6 +61,7 @@ import { initAdminUsage } from "./adminUsage.js";
 import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./adminRecords.js";
 import { initInterviewTab, redFlagQuestions } from "./interview.js";
 import { recordCardHtml } from "./evalView.js";
+import { memoBoxHtml, bindMemo } from "./myMemo.js";
 import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
@@ -832,7 +834,7 @@ function applyFilters(rows) {
       if (at && at < cutoff) return false;
     }
     if (q) {
-      const hay = `${r.topic || ""} ${r.note || ""}`.toLowerCase();
+      const hay = `${r.topic || ""} ${r.note || ""} ${r.myMemo || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1059,6 +1061,8 @@ async function openDetail(r) {
   if (r.grade) bits.push(`등급 ${r.grade}`);
   detailMeta.textContent = bits.join("  |  ");
   detailMeta.classList.toggle("hidden", bits.length === 0);
+  // 내 메모 — 기록 문서의 myMemo 한 칸(myMemo.js). 목록 구독이 새 값을 다시 받아 오므로 따로 고칠 것은 없다.
+  $("detailMemo").innerHTML = r.id ? memoBoxHtml(r.myMemo || "", { id: r.id }) : "";
 
   document.querySelectorAll(".dtab")[0].click();
   backdrop.classList.remove("hidden");
@@ -1099,6 +1103,11 @@ async function openDetail(r) {
     ? script + (body.transcriptTruncated ? "\n\n— 앞부분이 길어 잘렸습니다 —" : "")
     : "(문진 전사가 저장되지 않은 기록입니다)";
 }
+
+// 내 메모 저장 — 규칙은 본인 기록의 myMemo 한 칸만 고치게 연다(firestore.rules).
+bindMemo($("detailMemo"), (id, text) => updateDoc(doc(db, "records", id), { myMemo: text }), (id, text) => {
+  if (currentDetail && currentDetail.id === id) currentDetail.myMemo = text;
+});
 
 // 기록 카드의 "전체 / 놓친 항목만" — 결과 창(interview.js)과 같은 동작.
 $("paneEval").addEventListener("click", (e) => {

@@ -110,8 +110,13 @@ service cloud.firestore {
                     && (!('createdAt' in request.resource.data)
                         || request.resource.data.createdAt == request.time);
 
-      // 기록 수정은 막음
-      allow update: if false;
+      // 기록 수정은 막음 — 본인 기록의 "내 메모"(myMemo, 1,000자까지) 한 칸만 예외(2026-12-14, docs/myMemo.js).
+      // 점수·주제·날짜 등 다른 칸은 그대로 고칠 수 없다.
+      allow update: if isSignedIn()
+                    && resource.data.uid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['myMemo'])
+                    && request.resource.data.myMemo is string
+                    && request.resource.data.myMemo.size() <= 1000;
     }
 
     // ---- 기록 본문 (채점 결과 원문 · 문진 전사) ----
