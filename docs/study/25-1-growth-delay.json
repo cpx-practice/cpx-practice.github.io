@@ -783,5 +783,9 @@
    }
   ]
  },
- "exams": []
+ "exams": [
+  "neck",
+  "abdomen",
+  "growth"
+ ]
 }

@@ -908,5 +908,10 @@
    }
   ]
  },
- "exams": []
+ "exams": [
+  "ear",
+  "motor-sensory",
+  "growth",
+  "devscreen"
+ ]
 }
