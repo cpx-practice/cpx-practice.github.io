@@ -74,3 +74,10 @@ test("넷째 칸 '다음엔'(2026-12-14)도 읽고, '다음에는'·'다음 면�
     assert.equal(splitCoaching(`임상추론 코칭\n감별진단: A\n${name}: D\n`).rows[1].label, "다음엔", name);
   }
 });
+
+test("'4. 임상추론 코칭' 아래 제목을 한 번 더 쓴 채점문도 칸을 읽는다 (2026-12-14 Gemma 실면담)", () => {
+  const md = "3. 개선점\n- a\n\n4. 임상추론 코칭\n임상추론 코칭\n감별진단: A\n검사: B\n처치·설명: C\n다음엔: D\n\n```cpx-record\n{}\n```";
+  const { rows, rest } = splitCoaching(md);
+  assert.deepEqual(rows.map((r) => r.label), ["감별진단", "검사", "처치·설명", "다음엔"]);
+  assert.doesNotMatch(rest, /임상추론 코칭/);
+});
