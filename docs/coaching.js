@@ -42,6 +42,9 @@ export function splitCoaching(md) {
       if (rows.length) break;
       continue;
     }
+    // "4. 임상추론 코칭" 바로 아래에 "임상추론 코칭"을 한 번 더 쓰는 채점문(Gemma, 2026-12-12·12-14 실면담)이 있었다 —
+    // 둘째 제목에서 멈춰 코칭 상자가 아예 안 그려졌다. 칸을 읽기 전의 제목 줄은 건너뛴다.
+    if (!rows.length && HEAD.test(l)) continue;
     const m = ROW.exec(l);
     if (m) rows.push({ label: canon(m[1]), text: m[2].replace(/\*\*/g, "").trim() });
     else if (rows.length) rows[rows.length - 1].text += " " + l.replace(/\*\*/g, "").trim();
