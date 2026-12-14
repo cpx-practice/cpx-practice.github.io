@@ -29,7 +29,7 @@ const NO_PE_KEYS = new Set(["consent", "vitals", "pe1"]);
 // 공부 가이드 면담 순서(script)의 칸: A 도입, B 특성, C 동반 증상, D 위험 신호, E 과거력, F ICE, G 요약·마무리.
 const GUIDE_CATS = { hpi: ["B", "C"], redflag: ["D"], pmh: ["E"], safety: ["G"] };
 // 임상추론 코칭(coaching.js)의 칸 → 그 칸을 같이 보여 줄 카드.
-const COACH_FOR = { hpi: ["감별진단"], redflag: ["감별진단"], pe1: ["검사"], safety: ["처치·설명"] };
+const COACH_FOR = { hpi: ["감별진단", "다음엔"], redflag: ["감별진단", "다음엔"], pe1: ["검사"], safety: ["처치·설명"] };
 
 /** 앞면 — 떠올릴 것. {t} 는 주제 이름. */
 const ASK = {
@@ -105,7 +105,7 @@ export function cardLabel(card) {
 
 /**
  * 기록(records 문서, marks 가 있는 것)으로 카드 목록을 만든다. 한 장 = 주제×항목(공통 항목은 항목 하나).
- * card: { id, key, topic("" = 공통), seen, misses, recent(최근 표시 최신순), latest, fixed, lastMiss: {recordId, at, mark, topic} }
+ * card: { id, key, topic("" = 공통), seen, misses, recent(최근 표시 최신순), latest, fixed, lastMiss: {recordId, at, mark, topic, memo} }
  * 놓친 적(X·△)이 있는 칸만 남긴다. 가장 최근 면담에서 O 면 fixed — 오늘 볼 카드에서 빠진다.
  */
 export function buildDeck(records) {
@@ -137,7 +137,7 @@ export function buildDeck(records) {
       if (c.recent.length < 3) c.recent.push(m);
       if (m !== "O") {
         c.misses += 1;
-        if (!c.lastMiss) c.lastMiss = { recordId: r.id, at, mark: m, topic };
+        if (!c.lastMiss) c.lastMiss = { recordId: r.id, at, mark: m, topic, memo: typeof r.myMemo === "string" ? r.myMemo.trim() : "" };
       }
     }
   }
@@ -234,6 +234,8 @@ export function backHtml(card, data = {}) {
   const where = card.topic ? fmtDate(lm.at) : `${fmtDate(lm.at)} ${lm.topic}`;
   if (data.reason) parts.push(`<div class="fc-why"><span class="tag">지난번 채점 (${esc(where)})</span> ${markChip(lm.mark)} ${esc(data.reason)}</div>`);
   else if (data.loading) parts.push(`<p class="hint fc-why">지난번 채점 근거를 불러오는 중…</p>`);
+  // 그 면담에 적어 둔 내 메모(myMemo.js)
+  if (lm.memo) parts.push(`<div class="fc-memo"><span class="tag">내 메모 (${esc(where)})</span> ${esc(lm.memo).replace(/\n/g, "<br>")}</div>`);
 
   const guide = data.study && data.study.guide;
   const bad = card.topic === BAD_NEWS;

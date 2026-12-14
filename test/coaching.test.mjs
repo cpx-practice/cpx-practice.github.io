@@ -64,3 +64,13 @@ test("상자는 이스케이프하고, 결과 창에서 점수 표 아래·채�
   assert.doesNotMatch(body, /감별진단:/);
   assert.match(body, /대화 확인으로 조정한 항목/);
 });
+
+test("넷째 칸 '다음엔'(2026-12-14)도 읽고, '다음에는'·'다음 면담에서' 이름도 받는다", () => {
+  const md = '임상추론 코칭\n감별진단: A\n검사: B\n처치·설명: C\n다음엔: "숨이 차지는 않으세요?" — 폐색전증을 가르는 질문이다.\n';
+  const { rows } = splitCoaching(md);
+  assert.deepEqual(rows.map((r) => r.label), ["감별진단", "검사", "처치·설명", "다음엔"]);
+  assert.match(rows[3].text, /^"숨이 차지는 않으세요\?" — 폐색전증/);
+  for (const name of ["다음에는", "다음 면담에서"]) {
+    assert.equal(splitCoaching(`임상추론 코칭\n감별진단: A\n${name}: D\n`).rows[1].label, "다음엔", name);
+  }
+});
