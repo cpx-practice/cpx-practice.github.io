@@ -29,7 +29,7 @@ const NO_PE_KEYS = new Set(["consent", "vitals", "pe1"]);
 // 공부 가이드 면담 순서(script)의 칸: A 도입, B 특성, C 동반 증상, D 위험 신호, E 과거력, F ICE, G 요약·마무리.
 const GUIDE_CATS = { hpi: ["B", "C"], redflag: ["D"], pmh: ["E"], safety: ["G"] };
 // 임상추론 코칭(coaching.js)의 칸 → 그 칸을 같이 보여 줄 카드.
-const COACH_FOR = { hpi: ["감별진단"], redflag: ["감별진단"], pe1: ["검사"], safety: ["처치·설명"] };
+const COACH_FOR = { hpi: ["감별진단", "다음엔"], redflag: ["감별진단", "다음엔"], pe1: ["검사"], safety: ["처치·설명"] };
 
 /** 앞면 — 떠올릴 것. {t} 는 주제 이름. */
 const ASK = {
