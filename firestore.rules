@@ -227,9 +227,11 @@ service cloud.firestore {
         && d.days is map;
     }
 
-    // 랭킹: 누구나 보고, 자기 문서만 쓴다. 지난 날짜 기록은 고치거나 지울 수 없다
+    // 랭킹: 로그인한 사람은 누구나 보고, 자기 문서만 쓴다. 지난 날짜 기록은 고치거나 지울 수 없다
+    // 읽기는 로그인한 사람만(2026-12-15) — 로그인 없이 누구나 통째로 받아 갈 수 있어 무료 요금제 하루 읽기 몫을 남이 쓸 수 있었다.
+    // 메드맨틀은 로그인한 뒤(connect)에만 이 컬렉션을 읽는다.
     match /mm_results/{uid} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow create: if isSignedIn() && request.auth.uid == uid && mmValidResult();
       allow update: if isSignedIn() && request.auth.uid == uid && mmValidResult()
         // 새 값.diff(옛 값): 날짜를 추가하는 것만 허용하고, 이미 있는 날짜를 지우거나 바꾸지 못한다
@@ -259,9 +261,9 @@ service cloud.firestore {
       allow delete: if mmAdmin();
     }
 
-    // 승인·반려된 용어: 누구나 보고, 관리자만 쓴다
+    // 승인·반려된 용어: 로그인한 사람은 누구나 보고(2026-12-15, 위 mm_results 와 같은 이유), 관리자만 쓴다
     match /mm_terms/{id} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if mmAdmin();
     }
 
