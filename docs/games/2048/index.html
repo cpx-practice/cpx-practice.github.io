@@ -4,9 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>2048</title>
+<script>
+// 사이트 밝기(cpx-theme)를 첫 페인트 전에 따른다 — 새 창으로 열었을 때. 탭 안에서는 바깥(game.js copyTheme)이 data-theme 를 넣어 준다(2026-12-15).
+try{const t=localStorage.getItem("cpx-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
+</script>
 <style>
 :root{--bg:#0f1220;--panel:#1a1f36;--line:#2a3150;--text:#e8ebff;--sub:#8a93bd;--accent:#6c8cff;
-  --w:min(92vw,420px,calc(100vh - 230px));--gap:calc(var(--w)*0.03);--cell:calc((var(--w) - 5*var(--gap))/4)}
+  --w:min(92vw,420px,calc(100vh - 230px));--gap:calc(var(--w)*0.03);--cell:calc((var(--w) - 5*var(--gap))/4);
+  --empty:rgba(255,255,255,.05);--overlay:rgba(10,13,26,.82);--t2:#3b4468;--t4:#46538a;--tsmall:#fff}
+/* 밝은 화면 — 사이트가 "밝게"이거나, "자동"이면서 기기가 밝은 모드일 때(2026-12-15). 값은 사이트 style.css 라이트 토큰과 맞춤. */
+:root[data-theme="light"]{color-scheme:light;--bg:#f3f6f9;--panel:#ffffff;--line:#d9e2ea;--text:#14212e;--sub:#5a6b7b;--accent:#1b63a5;--well:#e9eef4;--grid:rgba(20,33,46,.08);--overlay:rgba(243,246,249,.92);--field:#ffffff;--empty:#e9eef4;--t2:#dde5f0;--t4:#c9d6ea;--tsmall:#14212e}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){color-scheme:light;--bg:#f3f6f9;--panel:#ffffff;--line:#d9e2ea;--text:#14212e;--sub:#5a6b7b;--accent:#1b63a5;--well:#e9eef4;--grid:rgba(20,33,46,.08);--overlay:rgba(243,246,249,.92);--field:#ffffff;--empty:#e9eef4;--t2:#dde5f0;--t4:#c9d6ea;--tsmall:#14212e}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
 body{display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
@@ -24,7 +32,7 @@ button.alt{background:var(--panel);border:1px solid var(--line);color:var(--text
 button:active{transform:scale(.96)}
 button:disabled{opacity:.4;cursor:default}
 #board{position:relative;width:var(--w);height:var(--w);background:var(--panel);border:1px solid var(--line);border-radius:12px;touch-action:none}
-.cell{position:absolute;width:var(--cell);height:var(--cell);border-radius:8px;background:rgba(255,255,255,.05);
+.cell{position:absolute;width:var(--cell);height:var(--cell);border-radius:8px;background:var(--empty);
   left:calc(var(--gap) + var(--c)*(var(--cell) + var(--gap)));top:calc(var(--gap) + var(--r)*(var(--cell) + var(--gap)))}
 .tile{position:absolute;left:var(--gap);top:var(--gap);width:var(--cell);height:var(--cell);border-radius:8px;
   display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;
@@ -37,14 +45,14 @@ button:disabled{opacity:.4;cursor:default}
 .tile.pop>span{animation:pop 160ms ease-out}
 @keyframes appear{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.18)}100%{transform:scale(1)}}
-.v2{background:#3b4468}.v4{background:#46538a}.v8{background:#e08a3c}.v16{background:#e8743a}.v32{background:#e85d3a}
+.v2{background:var(--t2);color:var(--tsmall)}.v4{background:var(--t4);color:var(--tsmall)}.v8{background:#e08a3c}.v16{background:#e8743a}.v32{background:#e85d3a}
 .v64{background:#e8402f}.v128{background:#d9b13a;box-shadow:0 0 14px rgba(217,177,58,.35)}
 .v256{background:#d9ab2a;box-shadow:0 0 16px rgba(217,171,42,.4)}
 .v512{background:#d6a31a;box-shadow:0 0 18px rgba(214,163,26,.45)}
 .v1024{background:#cf9a0a;box-shadow:0 0 20px rgba(207,154,10,.5)}
 .v2048{background:#b05cf0;box-shadow:0 0 26px rgba(176,92,240,.7)}
 .vbig{background:#4cd964;box-shadow:0 0 26px rgba(76,217,100,.6)}
-#overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(10,13,26,.82);border-radius:12px;text-align:center;z-index:5}
+#overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--overlay);border-radius:12px;text-align:center;z-index:5}
 #overlay h2{margin:0;font-size:30px}
 #overlay p{margin:0;color:var(--sub);font-size:14px}
 #overlay .row{display:flex;gap:8px}

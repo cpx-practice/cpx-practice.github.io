@@ -4,8 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>테트리스</title>
+<script>
+// 사이트 밝기(cpx-theme)를 첫 페인트 전에 따른다 — 새 창으로 열었을 때. 탭 안에서는 바깥(game.js copyTheme)이 data-theme 를 넣어 준다(2026-12-15).
+try{const t=localStorage.getItem("cpx-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
+</script>
 <style>
-:root{--bg:#0f1220;--panel:#1a1f36;--line:#2a3150;--text:#e8ebff;--sub:#8a93bd;--accent:#6c8cff}
+:root{--bg:#0f1220;--panel:#1a1f36;--line:#2a3150;--text:#e8ebff;--sub:#8a93bd;--accent:#6c8cff;--well:#0a0d1a;--grid:rgba(255,255,255,.04);--overlay:rgba(10,13,26,.86);--field:#0a0d1a}
+/* 밝은 화면 — 사이트가 "밝게"이거나, "자동"이면서 기기가 밝은 모드일 때(2026-12-15). 값은 사이트 style.css 라이트 토큰과 맞춤. */
+:root[data-theme="light"]{color-scheme:light;--bg:#f3f6f9;--panel:#ffffff;--line:#d9e2ea;--text:#14212e;--sub:#5a6b7b;--accent:#1b63a5;--well:#e9eef4;--grid:rgba(20,33,46,.08);--overlay:rgba(243,246,249,.92);--field:#ffffff}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){color-scheme:light;--bg:#f3f6f9;--panel:#ffffff;--line:#d9e2ea;--text:#14212e;--sub:#5a6b7b;--accent:#1b63a5;--well:#e9eef4;--grid:rgba(20,33,46,.08);--overlay:rgba(243,246,249,.92);--field:#ffffff}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif}
 body{display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation}
@@ -16,18 +23,18 @@ body{display:flex;align-items:center;justify-content:center;overflow:hidden;touc
 .box h3{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--sub);letter-spacing:.05em}
 .box .val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 canvas{display:block;margin:0 auto}
-#board{background:#0a0d1a;border:2px solid var(--line);border-radius:6px;margin:0}
-#opp{background:#0a0d1a;border-radius:4px}
+#board{background:var(--well);border:2px solid var(--line);border-radius:6px;margin:0}
+#opp{background:var(--well);border-radius:4px}
 #oppBox{display:none}
 #wrap{position:relative}
-#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(10,13,26,.86);border-radius:6px;text-align:center;padding:10px;overflow:auto}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--overlay);border-radius:6px;text-align:center;padding:10px;overflow:auto}
 #overlay h1{margin:0;font-size:22px}
 #ovBody{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
 #ovBody p{margin:0;color:var(--sub);font-size:12px;line-height:1.6}
 /* 폰에선 판(=오버레이) 폭이 150px 안팎이라 기본 단추(최소 120px, 좌우 18px)는 "친구와 대결"이 두 줄로 꺾였다(2026-12-09 점검) */
 #ovBody>button{white-space:nowrap;min-width:0;width:100%;max-width:160px;padding-left:10px;padding-right:10px}
 #ovBody .code{font-size:34px;font-weight:800;letter-spacing:.15em;color:var(--text)}
-#ovBody input{width:130px;padding:9px;font:inherit;font-size:22px;font-weight:700;text-align:center;letter-spacing:.15em;text-transform:uppercase;color:var(--text);background:#0a0d1a;border:1px solid var(--line);border-radius:10px;user-select:text;-webkit-user-select:text}
+#ovBody input{width:130px;padding:9px;font:inherit;font-size:22px;font-weight:700;text-align:center;letter-spacing:.15em;text-transform:uppercase;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:10px;user-select:text;-webkit-user-select:text}
 button{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;min-width:120px}
 #ovBody input.nick{width:150px;font-size:14px;letter-spacing:0;text-transform:none;padding:8px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:13px}
@@ -37,7 +44,7 @@ button:disabled{opacity:.4;cursor:default}
 button.alt{background:var(--panel);border:1px solid var(--line);color:var(--text)}
 button:active{transform:scale(.96)}
 #pad{display:none;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:340px}
-#pad button{padding:14px 0;background:var(--panel);border:1px solid var(--line);font-size:18px;touch-action:none;min-width:0}
+#pad button{padding:14px 0;background:var(--panel);color:var(--text);border:1px solid var(--line);font-size:18px;touch-action:none;min-width:0}
 #help{font-size:12px;color:var(--sub);text-align:center;line-height:1.7}
 @media (pointer:coarse){#pad{display:grid}#help{display:none}}
 </style>
@@ -553,9 +560,14 @@ function drawOpp(){
   }
   (opp.c||[]).forEach(([x,y])=>{if(y>=0)block(ox,x*OC,y*OC,OC,COLORS[opp.ct]||COLORS.G)});
 }
+// 판 격자 색은 밝기에 따라 CSS --grid 를 읽는다. 매 프레임 읽지 않게 기억해 두고, 밝기가 바뀌면 다시 읽는다(2026-12-15).
+let GRID=null;
+function gridColor(){return GRID||(GRID=getComputedStyle(document.documentElement).getPropertyValue('--grid').trim()||'rgba(255,255,255,.04)')}
+new MutationObserver(()=>{GRID=null}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{GRID=null})}catch(e){}
 function draw(){
   bx.clearRect(0,0,board.width,board.height);
-  bx.strokeStyle='rgba(255,255,255,.04)';bx.lineWidth=1;
+  bx.strokeStyle=gridColor();bx.lineWidth=1;
   for(let i=1;i<COLS;i++){bx.beginPath();bx.moveTo(i*CELL+.5,0);bx.lineTo(i*CELL+.5,board.height);bx.stroke()}
   for(let i=1;i<ROWS;i++){bx.beginPath();bx.moveTo(0,i*CELL+.5);bx.lineTo(board.width,i*CELL+.5);bx.stroke()}
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
