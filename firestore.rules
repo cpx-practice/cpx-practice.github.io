@@ -72,6 +72,18 @@ service cloud.firestore {
                                    'consentAt', 'tokenVersion']);
     }
 
+    // ---- 놓친 항목 카드 복습 상태 (2026-12-18) ----
+    // 폰·PC 가 같은 상태를 보게 본인 것만 읽고 쓴다. cards 는 { 카드 id: { box, at, due } } 지도, 800장까지(docs/flashSync.js).
+    match /flashState/{userId} {
+      allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn()
+                    && request.auth.uid == userId
+                    && request.resource.data.keys().hasOnly(['cards', 'updatedAt'])
+                    && request.resource.data.cards is map
+                    && request.resource.data.cards.size() <= 800
+                    && request.resource.data.updatedAt == request.time;
+    }
+
     // ---- CPX 기록 ----
     match /records/{recordId} {
       // 본인 기록만 읽기/삭제 가능

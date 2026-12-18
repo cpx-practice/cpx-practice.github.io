@@ -4,6 +4,7 @@ import { EXAM_SETS } from "./examSets.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { matchTopic, normalizeTopic, TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { buildDeck, dueCards, review, frontHtml, backHtml, nextText, cardLabel, INTERVALS } from "./flashcards.js";
+import { mergeFlashStates, pruneFlashState, sameFlashState } from "./flashSync.js";
 import { parseEvalItems, findReason } from "./export.js";
 import { splitCoaching } from "./coaching.js";
 import { SECTIONS, isFriendRecord } from "./scoring.js";
@@ -345,7 +346,7 @@ const SECTION_TARGETS = {
   flow: ["st-script", "st-flow"],
 };
 
-// 복습 카드 상태(상자 번호·다음 볼 날) — 이 브라우저에만, 계정별로 둔다.
+// 복습 카드 상태(상자 번호·다음 볼 날) — 이 브라우저에 계정별로 두고, 계정(flashState/{uid})과 맞춘다(아래 pullFlash).
 const FLASH_KEY = "cpx.flash.v1";
 function loadFlashState(uid) {
   try {
@@ -365,7 +366,8 @@ function saveFlashState(uid, st) {
 const ITEM_LABELS = Object.fromEntries(SECTIONS.flatMap((s) => s.items.map(([k, l]) => [k, [l]])));
 ITEM_LABELS.pe1 = ["핵심 진찰 수기 1", "핵심 진찰 수기 2"];
 
-export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid } = {}) {
+// flashCloud — { load(uid) → Promise<cards|null>, save(uid, cards) → Promise } (app.js, Firestore flashState/{uid}).
+export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid, flashCloud } = {}) {
   const select = $("stTopic");
   const body = $("stBody");
   const startBtn = $("stStart");
@@ -423,13 +425,65 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   // ---------- 놓친 항목 복습 카드 (flashcards.js) ----------
   let flash = null; // { cards, queue, i, flipped, retried:Set, data:Map(card.id → 뒷면 자료), done }
   const uid = () => (getUid ? getUid() : "") || "anon";
+  // 폰·PC 가 같은 복습 상태를 보게 계정 사본과 합친다(2026-12-18). 카드 목록을 처음 그릴 때와 복습을 시작할 때 받아 오고,
+  // 카드를 넘기면 몇 초 모았다가 올린다(카드마다 쓰면 하루 쓰기 한도를 빨리 쓴다). 실패해도 이 기기 상태로 그대로 쓴다.
+  let flashPulled = { uid: "", at: 0 };
+  let flashPushTimer = null;
+  async function syncFlash() {
+    const u = uid();
+    if (!flashCloud || u === "anon") return;
+    const cloud = (await flashCloud.load(u)) || {};
+    const local = loadFlashState(u);
+    const merged = pruneFlashState(mergeFlashStates(local, cloud));
+    if (!sameFlashState(merged, local)) saveFlashState(u, merged);
+    if (!sameFlashState(merged, cloud)) await flashCloud.save(u, merged);
+  }
+  async function pullFlash(maxAgeMs = Infinity) {
+    const u = uid();
+    if (!flashCloud || u === "anon") return;
+    if (flashPulled.uid === u && Date.now() - flashPulled.at < maxAgeMs) return;
+    flashPulled = { uid: u, at: Date.now() };
+    try {
+      await syncFlash();
+      refreshFlashBadge();
+    } catch (err) {
+      flashPulled = { uid: "", at: 0 };
+      console.warn("복습 카드 상태 맞추기 실패", err?.code || err?.message);
+    }
+  }
+  function pushFlashSoon() {
+    if (!flashCloud) return;
+    clearTimeout(flashPushTimer);
+    flashPushTimer = setTimeout(flushFlash, 4000);
+  }
+  function flushFlash() {
+    if (!flashPushTimer) return;
+    clearTimeout(flashPushTimer);
+    flashPushTimer = null;
+    syncFlash().catch((err) => console.warn("복습 카드 상태 올리기 실패", err?.code || err?.message));
+  }
+  window.addEventListener("pagehide", flushFlash);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushFlash();
+  });
+  function flashBadgeHtml() {
+    const cards = buildDeck(getRecords ? getRecords() : []);
+    const due = cards.length ? dueCards(cards, loadFlashState(uid())).length : 0;
+    return `놓친 항목 카드${due ? ` <b class="fc-due">${due}</b>` : ""}`;
+  }
+  function refreshFlashBadge() {
+    const btn = body.querySelector("[data-flash]");
+    if (btn) btn.innerHTML = flashBadgeHtml();
+  }
   function flashEntryHtml() {
     const cards = buildDeck(getRecords ? getRecords() : []);
     if (!cards.length) return "";
-    const due = dueCards(cards, loadFlashState(uid())).length;
-    return `<button type="button" class="btn ghost small" data-flash>놓친 항목 카드${due ? ` <b class="fc-due">${due}</b>` : ""}</button>`;
+    pullFlash(); // 이 페이지에서 처음이면 계정 사본을 받아 와 숫자를 다시 그린다
+    return `<button type="button" class="btn ghost small" data-flash>${flashBadgeHtml()}</button>`;
   }
-  function startFlash(all = false) {
+  async function startFlash(all = false) {
+    // 다른 기기에서 넘긴 카드가 또 나오지 않게, 1분 넘게 지났으면 계정 사본을 다시 받는다(느리면 2.5초만 기다린다).
+    await Promise.race([pullFlash(60 * 1000), new Promise((r) => setTimeout(r, 2500))]);
     current = null;
     select.value = "";
     $("stTopicWrap")?.classList.add("hidden");
@@ -545,6 +599,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   function gradeFlash(knew) {
     const card = flash.queue[flash.i];
     saveFlashState(uid(), review(loadFlashState(uid()), card, knew));
+    pushFlashSoon();
     // "다시 볼래요"는 이번 묶음 끝에 한 번 더 넣는다.
     if (!knew && !flash.retried.has(card.id)) {
       flash.retried.add(card.id);

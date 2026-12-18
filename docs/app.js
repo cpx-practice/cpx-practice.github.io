@@ -206,6 +206,16 @@ const studyTab = initStudyTab({
     return joinChunks(body.evaluationChunks, body.evaluationText);
   },
   getUid: () => auth.currentUser?.uid || "",
+  // 복습 카드 상태를 폰·PC 가 함께 쓰는 계정 사본(flashState/{uid}, 2026-12-18). 규칙은 firestore.rules.
+  flashCloud: {
+    async load(uid) {
+      const snap = await getDoc(doc(db, "flashState", uid));
+      return snap.exists() ? snap.data().cards || {} : null;
+    },
+    save(uid, cards) {
+      return setDoc(doc(db, "flashState", uid), { cards, updatedAt: serverTimestamp() });
+    },
+  },
 });
 
 // 면담 탭으로 가서 주제를 골라 둔다. topicName 이 "" 이면 무작위.
@@ -277,6 +287,12 @@ const homeTab = initHomeTab({
     studyTab.openFlash();
   },
   goto: (view) => activateView(view),
+  // 점수 막대·최근 기록을 누르면 그 기록을 연다. 본문이 없는 기록(예전 것)은 기록 탭으로 보낸다.
+  onOpenRecord(id) {
+    const r = currentRows.find((x) => x.id === id);
+    if (r && (r.hasEvaluation || r.hasTranscript || hasInlineBody(r))) openDetail(r);
+    else activateView("records");
+  },
   endpoint: INTERVIEW_ENDPOINT,
   getToken: async () => (auth.currentUser ? auth.currentUser.getIdToken() : null),
 });
@@ -1062,7 +1078,7 @@ async function openDetail(r) {
   detailMeta.textContent = bits.join("  |  ");
   detailMeta.classList.toggle("hidden", bits.length === 0);
   // 내 메모 — 기록 문서의 myMemo 한 칸(myMemo.js). 목록 구독이 새 값을 다시 받아 오므로 따로 고칠 것은 없다.
-  $("detailMemo").innerHTML = r.id ? memoBoxHtml(r.myMemo || "", { id: r.id }) : "";
+  $("detailMemo").innerHTML = r.id ? memoBoxHtml(r.myMemo || "", { id: r.id, fold: true }) : "";
 
   document.querySelectorAll(".dtab")[0].click();
   backdrop.classList.remove("hidden");

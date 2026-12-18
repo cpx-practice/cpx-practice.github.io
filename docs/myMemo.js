@@ -10,11 +10,17 @@ export function cleanMemo(text) {
   return String(text ?? "").replace(/\r\n/g, "\n").trim().slice(0, MEMO_MAX);
 }
 
-/** 메모 칸 HTML. id 가 없으면(아직 저장 전) 칸은 보이되 저장 단추를 막는다. */
-export function memoBoxHtml(text = "", { id = "" } = {}) {
+/**
+ * 메모 칸 HTML. id 가 없으면(아직 저장 전) 칸은 보이되 저장 단추를 막는다.
+ * fold — 메모가 비어 있으면 "내 메모 쓰기" 한 줄로 접어 둔다. 폰 기록 상세에서 빈 칸이 채점 결과 위를
+ * 크게 차지했다(2026-12-18 재점검). 누르면 펼친다(bindMemo).
+ */
+export function memoBoxHtml(text = "", { id = "", fold = false } = {}) {
   const ready = !!id;
+  const folded = fold && !String(text || "").trim();
   return (
-    `<div class="my-memo" data-memo-id="${esc(id)}">` +
+    `<div class="my-memo${folded ? " is-folded" : ""}" data-memo-id="${esc(id)}">` +
+    (folded ? `<button type="button" class="btn ghost small my-memo-open" data-memo-open aria-expanded="false">✎ 내 메모 쓰기</button>` : "") +
     `<label class="my-memo-label" for="myMemo-${esc(id || "new")}">내 메모</label>` +
     `<textarea id="myMemo-${esc(id || "new")}" rows="2" maxlength="${MEMO_MAX}" ` +
     `placeholder="다음 면담 때 기억할 것, 헷갈린 점을 적어 두세요. 기록과 놓친 항목 카드에 함께 보입니다.">${esc(text || "")}</textarea>` +
@@ -42,6 +48,14 @@ export function bindMemo(root, save, onSaved) {
   if (!root || root.dataset.memoBound) return;
   root.dataset.memoBound = "1";
   root.addEventListener("click", async (e) => {
+    const open = e.target.closest("[data-memo-open]");
+    if (open && root.contains(open)) {
+      const box = open.closest(".my-memo");
+      box?.classList.remove("is-folded");
+      open.setAttribute("aria-expanded", "true");
+      box?.querySelector("textarea")?.focus();
+      return;
+    }
     const btn = e.target.closest("[data-memo-save]");
     if (!btn || !root.contains(btn)) return;
     const box = btn.closest(".my-memo");
