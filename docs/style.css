@@ -822,6 +822,11 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .my-memo textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.6em; font: inherit; font-size: 0.9rem; line-height: 1.5; }
 .my-memo-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .my-memo-row .hint { font-size: 0.78rem; }
+/* 빈 메모는 기록 상세에서 한 줄 단추로 접는다(2026-12-18) */
+.my-memo.is-folded { padding: 0; border: 0; background: none; }
+.my-memo.is-folded > :not(.my-memo-open) { display: none; }
+.my-memo:not(.is-folded) .my-memo-open { display: none; }
+@media print { .my-memo.is-folded { display: none; } }
 .fc-memo { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--muted); border-radius: 4px; background: var(--inset); line-height: 1.55; overflow-wrap: anywhere; }
 .fc-memo .tag { display: inline-block; margin-right: 4px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
 @media print { .my-memo-row { display: none; } .my-memo { border: 0; padding: 0; background: none; } }
@@ -1911,7 +1916,7 @@ html { scrollbar-gutter: stable; }
 .cat-letter {
   display: inline-grid; place-items: center;
   width: 1.6em; height: 1.6em; border-radius: 50%;
-  background: var(--accent); color: #fff; font-size: 0.85rem; font-weight: 700;
+  background: var(--accent); color: var(--on-accent); font-size: 0.85rem; font-weight: 700;
 }
 .script-cat > .hint { margin: 0 0 6px; }
 .script-qs { margin: 0; padding-left: 1.8em; }
@@ -2018,6 +2023,9 @@ html { scrollbar-gutter: stable; }
 /* 막대 위 점수 — 휴대폰은 마우스를 올릴 수 없어 title 만으로는 점수가 안 보였다 */
 .spark { margin-top: 22px; }
 .spark-bar { position: relative; }
+button.spark-bar { display: block; border: 0; padding: 0; margin: 0; cursor: pointer; font: inherit; }
+button.spark-bar:hover, button.spark-bar:focus-visible { filter: brightness(1.12); outline: 2px solid var(--accent); outline-offset: 1px; }
+.home-recent .home-open { text-align: left; font-weight: 600; color: inherit; }
 .spark-bar::after { content: attr(data-score); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: .68rem; line-height: 1.6; color: var(--muted); }
 .spark-legend { margin-top: 6px; font-size: .8rem; }
 .spark-li { white-space: nowrap; } /* 색 칸과 글자가 줄바꿈으로 갈라지지 않게 */
@@ -2066,10 +2074,11 @@ html { scrollbar-gutter: stable; }
 .mx-bar { display: flex; justify-content: flex-start; margin: 4px 0 8px; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .seg-btn { border: 0; background: transparent; padding: 5px 14px; font: inherit; font-size: 0.86rem; color: var(--muted); cursor: pointer; }
-.mx[data-mode="one"] .seg-btn[data-mx-mode="one"], .mx[data-mode="all"] .seg-btn[data-mx-mode="all"] { background: var(--accent); color: #fff; }
+/* 글자색은 --on-accent — 흰 글씨는 어두운 화면의 밝은 청록 바탕에서 대비 2.1 로 잘 안 보였다(2026-12-18 재점검). */
+.mx[data-mode="one"] .seg-btn[data-mx-mode="one"], .mx[data-mode="all"] .seg-btn[data-mx-mode="all"] { background: var(--accent); color: var(--on-accent); }
 .mx-dx { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .mx-dx-btn { border: 1px solid var(--border); background: var(--inset); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--text); text-align: left; }
-.mx-dx-btn.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.mx-dx-btn.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .mx-one { display: none; margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .mx-one.on { display: block; }
 .mx-one dt { padding: 6px 10px 0; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
@@ -2276,7 +2285,7 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 
 /* 시험 모드 — 대화 칸에 방금 오간 말 하나만 (interview.js hideOlderMessages). 평가 뒤 .iv-exam 이 빠지면 다 보인다. */
 .iv-chat.iv-exam .iv-old { display: none; }
-.iv-mode-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; background: var(--accent, #0b7c86); color: #fff; }
+.iv-mode-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; background: var(--accent, #0b7c86); color: var(--on-accent, #fff); }
 
 /* ---------- 면담 시작 화면 고르는 칸 (2026-12-08 사용자 요청: 더 보기 좋게) ---------- */
 .iv-howto { margin: 4px 0 14px; }

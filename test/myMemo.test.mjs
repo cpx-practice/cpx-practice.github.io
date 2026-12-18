@@ -45,3 +45,12 @@ test(".md 내려받기에 내 메모가 들어간다", () => {
   const md = recordToMarkdown({ topic: "두통", createdAt: Date.parse("2026-12-10"), myMemo: "ICE\n요약" });
   assert.match(md, /- 내 메모: ICE \/ 요약/);
 });
+
+test("기록 상세의 빈 메모는 한 줄 단추로 접고, 쓴 메모가 있으면 펼친 채 보인다(2026-12-18)", () => {
+  const empty = memoBoxHtml("", { id: "r1", fold: true });
+  assert.match(empty, /class="my-memo is-folded"/);
+  assert.match(empty, /data-memo-open/);
+  const filled = memoBoxHtml("ICE 먼저", { id: "r1", fold: true });
+  assert.ok(!/is-folded|data-memo-open/.test(filled));
+  assert.ok(!/is-folded/.test(memoBoxHtml("", { id: "r1" })), "결과 창(맨 아래)은 접지 않는다");
+});

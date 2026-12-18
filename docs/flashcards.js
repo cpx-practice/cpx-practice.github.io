@@ -1,7 +1,7 @@
 // 놓친 항목 복습 카드(2026-12-09) — 면담 채점에서 X·△ 를 받은 항목을 카드로 모아,
 // 앞면에서 떠올리고 뒷면(공부 가이드의 질문·채점 기준·지난번 채점 근거·임상추론 코칭)으로 확인한다.
 // 화면·Firestore 를 모르는 순수 함수만 둔다(test/flashcards.test.mjs). 화면은 study.js 의 복습 카드 화면,
-// 복습 상태(상자 번호·다음 볼 날)는 이 브라우저의 localStorage 에만 둔다 — Firestore 규칙은 바꾸지 않는다.
+// 복습 상태(상자 번호·다음 볼 날)는 이 브라우저 localStorage 에 두고, 계정 사본(flashState/{uid})과 합친다(flashSync.js, 2026-12-18).
 import { escapeHtml as esc } from "./markdown.js";
 import { SECTIONS, cleanMarks, BAD_NEWS_LABELS } from "./scoring.js";
 import { matchTopic } from "./topics.js";

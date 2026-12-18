@@ -25,7 +25,7 @@ function usesOwnKey() {
   }
 }
 
-export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, onFlash, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet } = {}) {
+export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, onFlash, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet, onOpenRecord } = {}) {
   const body = $("homeBody");
   if (!body) return { refresh() {} };
   let topics = [];
@@ -125,12 +125,16 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           (delta !== null
             ? `<p class="hint home-delta ${delta >= 0 ? "up" : "down"}">직전 5회 대비 ${delta >= 0 ? "+" : ""}${delta.toFixed(1)}</p>`
             : "") +
-          `<div class="spark" role="img" aria-label="최근 ${recent.length}회 총점">` +
+          // 막대를 누르면 그 면담 기록이 열린다 — 전에는 주제가 마우스를 올릴 때(title)만 보여 폰에서는 알 수 없었다(2026-12-18 재점검).
+          `<div class="spark" role="group" aria-label="최근 ${recent.length}회 총점 — 막대를 누르면 그 기록이 열립니다">` +
           recent
-            .map((r) => `<span class="spark-bar b${band(r.totalScore)}" style="height:${Math.max(4, r.totalScore)}%" data-score="${r.totalScore}" title="${esc(r.topic || "")} ${r.totalScore}점"></span>`)
+            .map((r) => {
+              const what = `${r.topic || "무작위"} · ${fmtDateTime(r.createdAt)} · ${r.totalScore}점`;
+              return `<button type="button" class="spark-bar b${band(r.totalScore)}" style="height:${Math.max(4, r.totalScore)}%" data-score="${r.totalScore}" data-act="record" data-id="${esc(r.id || "")}" title="${esc(what)}" aria-label="${esc(what)}"></button>`;
+            })
             .join("") +
           `</div>` +
-          `<p class="hint spark-legend">막대 하나가 면담 한 번(왼쪽이 오래된 것) · ` +
+          `<p class="hint spark-legend">막대 하나가 면담 한 번(왼쪽이 오래된 것, 누르면 기록) · ` +
           `<span class="spark-li"><span class="spark-key b4"></span>90+</span> <span class="spark-li"><span class="spark-key b3"></span>80+</span> <span class="spark-li"><span class="spark-key b2"></span>70+</span> <span class="spark-li"><span class="spark-key b1"></span>70 미만</span></p>`
         : `<p class="hint">채점 기록 없음</p>`) +
       `</div>`;
@@ -205,7 +209,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
       `<div class="panel-header"><h3>최근 기록</h3><button type="button" class="btn-link" data-act="goto" data-view="records">전체 기록</button></div>` +
       (latest.length
         ? `<ul class="home-recent">${latest
-            .map((r) => `<li><span class="home-when">${esc(fmtDateTime(r.createdAt))}</span><span class="home-topic">${esc(r.topic || "무작위")}${isFriendRecord(r) ? '<span class="pill">친구</span>' : ""}</span>${chip(r.totalScore)}</li>`)
+            .map((r) => `<li><span class="home-when">${esc(fmtDateTime(r.createdAt))}</span><span class="home-topic"><button type="button" class="btn-link home-open" data-act="record" data-id="${esc(r.id || "")}">${esc(r.topic || "무작위")}</button>${isFriendRecord(r) ? '<span class="pill">친구</span>' : ""}</span>${chip(r.totalScore)}</li>`)
             .join("")}</ul>`
         : `<p class="hint">기록 없음</p>`) +
       `</div>`;
@@ -237,6 +241,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     else if (act === "start") onStartInterview && onStartInterview(el.dataset.topic);
     else if (act === "study") onStudy && onStudy(el.dataset.topic);
     else if (act === "flash") onFlash && onFlash();
+    else if (act === "record") onOpenRecord && onOpenRecord(el.dataset.id);
     else if (act === "goto") goto && goto(el.dataset.view);
     else if (act === "mock") onStartMock && onStartMock("icm", el.dataset.mode);
     else if (act === "mock-study") onStudySet && onStudySet("icm");
