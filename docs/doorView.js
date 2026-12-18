@@ -15,6 +15,10 @@ export function doorSummary(d) {
   return d ? doorWho(d) : "";
 }
 
+// 활력징후 한 항목(“SpO2 97%”) 안에서는 줄을 바꾸지 않는다 — 폰에서 "SpO2 / 97%"처럼 값만 다음 줄로 떨어졌다(2026-12-18 재점검).
+// 항목 사이(" · ")에서만 줄이 바뀌게 항목 안의 띄어쓰기를 줄바꿈 없는 공백으로 바꾼다.
+const keepTogether = (parts) => parts.map((p) => p.replace(/ /g, "\u00a0")).join(" · ");
+
 export function vitalsText(v) {
   if (!v) return "";
   const parts = [];
@@ -24,7 +28,7 @@ export function vitalsText(v) {
   if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
   // 산소포화도는 시나리오에 있을 때만 워커가 싣는다(2026-12-09 — 평가 보정이 보는 값과 학생이 보는 값을 맞춤).
   if (v.spo2 != null) parts.push(`산소포화도 ${v.spo2}%`);
-  return parts.join(" · ");
+  return keepTogether(parts);
 }
 
 /** 접었을 때 둘째 줄 — 단위 없이 짧게 ("혈압 150/90 · 맥박 88 · 호흡 18 · 체온 36.8℃"). */
@@ -36,7 +40,7 @@ export function vitalsShort(v) {
   if (v.rr != null) parts.push(`호흡 ${v.rr}`);
   if (v.temp != null) parts.push(`체온 ${v.temp}℃`);
   if (v.spo2 != null) parts.push(`SpO2 ${v.spo2}%`);
-  return parts.join(" · ");
+  return keepTogether(parts);
 }
 
 /**

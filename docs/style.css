@@ -428,7 +428,8 @@ html:has(.backdrop:not(.hidden)), body:has(.backdrop:not(.hidden)) { overflow: h
 .detail-pane {
   margin: 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: keep-all; /* 한국어는 어절 단위로 줄바꿈(2026-12-18) — 예전 break-word 는 keep-all 을 덮었다 */
+  overflow-wrap: anywhere;
   font-family: inherit;
   font-size: 0.85rem;
   line-height: 1.7;
@@ -944,7 +945,8 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   font-size: 0.86rem;
   line-height: 1.6;
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: keep-all; /* 한국어는 어절 단위로 줄바꿈(2026-12-18) — 예전 break-word 는 keep-all 을 덮었다 */
+  overflow-wrap: anywhere;
 }
 
 .rp-foot {
@@ -1413,6 +1415,10 @@ body {
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  /* 한국어는 낱말(어절) 단위로 줄을 바꾼다 — 기본값은 글자마다 끊어 "미 / 흡", "해 / 당한다고"처럼 읽기 어려웠다(2026-12-18 재점검).
+     띄어쓰기 없이 긴 영어·주소는 칸을 넘기 전에 아무 데서나 끊는다. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* 상단 바: 얇은 강조선과 로고 마크로 정돈된 느낌을 준다. */
@@ -2274,6 +2280,10 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 
 /* ---------- 면담 시작 화면 고르는 칸 (2026-12-08 사용자 요청: 더 보기 좋게) ---------- */
 .iv-howto { margin: 4px 0 14px; }
+/* 끊긴 면담 이어하기 안내(interview.js offerResume) */
+.iv-resume { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--inset, var(--panel)); }
+.iv-resume-text { margin: 0 0 10px; font-size: 0.92rem; }
+.iv-resume-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .iv-setup { display: grid; gap: 16px; max-width: 520px; margin-bottom: 18px; }
 .iv-setup-row { display: grid; gap: 6px; }
 .iv-setup-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }

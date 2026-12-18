@@ -32,6 +32,7 @@ import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
 import { timeChime } from "./chime.js";
 import { doorBodyHtml, doorSummary, vitalsShort } from "./doorView.js";
+import { RESUME_KEY, buildResumeState, readResumeState, resumeSummary } from "./ivResume.js";
 
 const CONFIG_STORAGE = "cpx-ai-config"; // { provider, keys: {id: key}, models: {id: model}, ownerUid, cloud }
 const LEGACY_GEMINI_KEY = "cpx-gemini-key"; // 예전 Gemini 전용 시절 저장 위치 — 처음 한 번 옮겨온다
@@ -182,7 +183,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     providerSelect.appendChild(opt);
   }
 
-  // 현재 면담 상태 — 전부 브라우저 메모리에만 있고 새로고침하면 사라진다.
+  // 현재 면담 상태 — 브라우저 메모리에 있다. 기본(키 없이) 면담은 새로고침해도 이어 가도록 대화·세션 번호를
+  // localStorage 에도 둔다(saveResume, ivResume.js). 본인 키 면담·모의고사는 새로고침하면 사라진다.
   let systemPrompt = null;
   let workerModel = null; // 워커가 권하는 Gemini 기본 모델
   let safetySettings = null;
@@ -368,13 +370,14 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     timerShow?.classList.add("hidden");
     timerShow?.classList.remove("warn", "over");
   }
-  function startTimer() {
+  // startAt — 이어 간 면담은 처음 시작한 시각부터 잰다(새로고침했다고 시간이 다시 늘지 않게).
+  function startTimer(startAt = Date.now()) {
     stopTimer();
     const min = Number(timerSelect?.value || 0);
     if (!min || !timerShow) return;
-    const end = Date.now() + min * 60 * 1000;
-    let noted = false;
-    let warned = min < 5; // 2분 전 알림은 5분 이상일 때만
+    const end = startAt + min * 60 * 1000;
+    let noted = end <= Date.now(); // 이미 지난 시간이면 끝 알림을 다시 울리지 않는다
+    let warned = min < 5 || end - Date.now() <= 120 * 1000; // 2분 전 알림은 5분 이상일 때만, 이미 지났으면 다시 안 울린다
     const tick = () => {
       const left = Math.round((end - Date.now()) / 1000);
       const a = Math.abs(left);
@@ -411,11 +414,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     startAlt.classList.add("hidden");
     renderAiSummary();
   }
-  function showChatPanel() {
+  function showChatPanel(startAt) {
     keyPanel.classList.add("hidden");
     startPanel.classList.add("hidden");
     chatPanel.classList.remove("hidden");
-    startTimer();
+    startTimer(startAt);
   }
 
   if (isReady()) showStartPanel();
@@ -542,6 +545,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   autoKeyPanel = !keyPanel.classList.contains("hidden");
   onAuthStateChanged(auth, (user) => {
     if (user) syncAccountKeys(user);
+    offerResume(user);
   });
 
   // ---------------- 채팅 로그 렌더링 ----------------
@@ -1345,6 +1349,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       ivStatus.textContent = "";
       showChatPanel();
       ivInput.focus();
+      lastSpeaker = data.speaker ?? null;
+      hideResumeBox();
+      saveResume();
       voice.listenIfHandsFree(); // 말로만 면담이 켜져 있으면 바로 듣는다(막히면 🎤를 누르라고 안내)
     } catch (err) {
       startErr.textContent = friendlyStartError(err);
@@ -1377,6 +1384,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (!history.length) foldDoorOnSmallScreen();
     addBubble("의사", text);
     history.push({ role: "user", text: text.slice(0, 4000), at: Date.now() });
+    saveResume(); // 답을 기다리는 사이 페이지가 다시 열려도 보낸 말을 입력칸에 돌려줄 수 있게
     ivInput.value = "";
     ivStatus.textContent = "";
     showTyping(text.trim() === "평가");
@@ -1487,6 +1495,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     } finally {
       sending = false;
       $("btnIvSend").disabled = walkedOut;
+      saveResume(); // 평가가 끝났으면(systemPrompt 비움) 저장본을 지운다
     }
   }
 
@@ -1522,6 +1531,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const inProgress = systemPrompt && history.some((h) => h.role === "user");
     if (inProgress && !confirm("면담을 나갈까요?\n평가를 받기 전에 나가면 이 면담은 저장되지 않습니다.")) return;
     systemPrompt = null;
+    clearResume();
     showStartPanel();
     // 모의고사 중에 나가면 모의고사를 끝내고 시작했던 홈 화면으로 돌아간다 (면담 시작 화면에 남으면 어리둥절하다).
     // 마지막 문제의 결과 창에서 나갈 때도 같다. "다음 문제"로 넘어가는 중에는 그대로 둔다.
@@ -1628,6 +1638,148 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     }
   }
   topicSelect.addEventListener("change", loadScenarios);
+
+  // ---------------- 진행 중인 면담 이어하기 (2026-12-18 재점검) ----------------
+  // 면담 도중 새로고침하거나 아이폰이 다른 앱에 다녀온 사이 페이지를 다시 불러오면 면담이 통째로 사라졌다.
+  // 기본(키 없이) 면담만 저장한다 — 환자 설정은 워커 KV 에 3시간 남아 있고, 대화는 원래 이 브라우저가 서명과 함께 보낸다.
+  // 본인 키 면담은 환자 설정(진단 포함)을 브라우저에 더 오래 남기지 않으려고, 모의고사는 문제 순서를 되살릴 수 없어 저장하지 않는다.
+  let lastSpeaker = null;
+  const resumeBox = $("ivResume");
+  function clearResume() {
+    try {
+      localStorage.removeItem(RESUME_KEY);
+    } catch {
+      /* 저장소를 못 쓰는 브라우저 */
+    }
+  }
+  // 페이지가 닫히는 중이면 더 저장하지 않는다 — 닫힐 때 끊긴 요청이 실패 처리(학생 말 빼기)를 거쳐
+  // 답을 못 받은 마지막 말이 빠진 대화로 저장본을 덮어썼다.
+  let unloading = false;
+  function saveResume() {
+    if (unloading) return;
+    const user = auth.currentUser;
+    const state = systemPrompt && !mock && isFree() && user
+      ? buildResumeState({
+          uid: user.uid,
+          aiSessionId,
+          sessionId,
+          freeModel,
+          topicLabel,
+          speaker: lastSpeaker,
+          door: doorNow,
+          exam: examMode(),
+          timerMin: Number(timerSelect?.value || 0),
+          startedAt: ivStartedAt,
+          walkedOut,
+          history,
+        })
+      : null;
+    try {
+      if (state) localStorage.setItem(RESUME_KEY, JSON.stringify(state));
+      else localStorage.removeItem(RESUME_KEY);
+    } catch {
+      /* 저장소가 가득 찼거나 막힌 브라우저 — 이어하기만 안 될 뿐 면담은 그대로 */
+    }
+  }
+  function hideResumeBox() {
+    if (!resumeBox) return;
+    resumeBox.classList.add("hidden");
+    resumeBox.innerHTML = "";
+  }
+  function offerResume(user) {
+    hideResumeBox();
+    if (!resumeBox || !user || systemPrompt) return;
+    let raw = null;
+    try {
+      raw = localStorage.getItem(RESUME_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    const saved = readResumeState(raw, user.uid);
+    if (!saved) {
+      // 다른 계정 것은 그대로 둔다(그 계정으로 다시 들어오면 이어 가게). 오래되거나 깨진 것만 지운다.
+      try {
+        if (JSON.parse(raw)?.uid === user.uid) clearResume();
+      } catch {
+        clearResume();
+      }
+      return;
+    }
+    if (!isFree()) return; // 지금 본인 키로 바꿔 둔 상태면 기본 면담을 이어 갈 수 없다
+    resumeBox.innerHTML =
+      `<p class="iv-resume-text">${esc(resumeSummary(saved))}</p>` +
+      `<div class="iv-resume-btns"><button type="button" class="btn primary small js-resume">이어서 하기</button>` +
+      `<button type="button" class="btn ghost small js-discard">버리기</button></div>`;
+    resumeBox.classList.remove("hidden");
+    resumeBox.querySelector(".js-resume").addEventListener("click", () => resumeInterview(saved));
+    resumeBox.querySelector(".js-discard").addEventListener("click", () => {
+      if (!confirm("끝나지 않은 면담을 버릴까요?\n평가를 받지 않은 면담은 기록에 남지 않습니다.")) return;
+      clearResume();
+      hideResumeBox();
+    });
+  }
+  function resumeInterview(s) {
+    hideResumeBox();
+    voice.unlock();
+    aiSessionId = s.aiSessionId;
+    freeModel = s.freeModel || "";
+    systemPrompt = "(server)";
+    workerModel = null;
+    safetySettings = null;
+    topicLabel = s.topicLabel || "무작위";
+    lastSpeaker = s.speaker ?? null;
+    voice.setSpeaker(lastSpeaker);
+    history = s.history.map((h) => ({ ...h }));
+    ivStartedAt = Number(s.startedAt) || Date.now();
+    sessionId = s.sessionId || crypto.randomUUID();
+    evalDone = false;
+    lastReplySig = null;
+    lastServerAudit = null;
+    if (timerSelect && String(s.timerMin) !== timerSelect.value && [...timerSelect.options].some((o) => o.value === String(s.timerMin))) {
+      timerSelect.value = String(s.timerMin);
+      timerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    chatLog.innerHTML = "";
+    chatLog.classList.toggle("iv-exam", !!s.exam);
+    chatTitle.innerHTML = "면담 중" + (s.exam ? ` <span class="iv-mode-chip">시험 모드</span>` : "");
+    showDoor(s.door);
+    addTopicBar();
+    for (const h of history) {
+      if (h.role === "user") addBubble("의사", h.text);
+      else if (WALKOUT_REPLY.test(String(h.text).trim())) addBubble("__walkout", String(h.text).trim().replace(/^\(|\)$/g, ""));
+      else addBubble("환자", h.text);
+    }
+    finishTyping?.();
+    if (history.length) foldDoorOnSmallScreen();
+    setWalkedOut(!!s.walkedOut);
+    addBubble("__note", "끊겼던 면담을 이어서 진행합니다." + (s.pendingText ? " 답을 받지 못한 마지막 말은 입력칸에 다시 넣어 두었습니다." : ""));
+    ivInput.value = s.pendingText || "";
+    ivStatus.textContent = "";
+    showChatPanel(ivStartedAt);
+    saveResume();
+    ivInput.focus();
+  }
+  // 본인 키 면담·모의고사는 이어 갈 수 없으니 닫거나 새로고침하기 전에 한 번 묻는다(기본 면담은 이어하기가 있어 묻지 않는다).
+  window.addEventListener("beforeunload", (e) => {
+    if (!systemPrompt || !history.some((h) => h.role === "user")) return;
+    if (isFree() && !mock) {
+      saveResume();
+      unloading = true;
+      return;
+    }
+    e.preventDefault();
+    e.returnValue = "";
+  });
+  // 아이폰은 beforeunload 없이 pagehide 만 오기도 한다. 뒤로 가기 캐시에서 되살아나면(pageshow persisted) 다시 저장한다.
+  window.addEventListener("pagehide", () => {
+    saveResume();
+    unloading = true;
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) unloading = false;
+  });
+
   return {
     setFeatures() {
       /* 모의고사는 홈 화면에서 시작한다 (home.js) — 면담 탭에는 따로 보일 것이 없다 */

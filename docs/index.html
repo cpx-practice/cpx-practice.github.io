@@ -62,6 +62,7 @@
 <link rel="modulepreload" href="voice.js" />
 <link rel="modulepreload" href="chime.js" />
 <link rel="modulepreload" href="myMemo.js" />
+<link rel="modulepreload" href="ivResume.js" />
 </head>
 <body>
   <header class="topbar">
@@ -373,6 +374,8 @@
           </div>
           <!-- 본인 키를 쓸 때만 어떤 AI 인지 한 줄로 알린다. 기본(키 없이 바로)이면 비워 숨긴다(2026-12-08 사용자 요청). -->
           <p class="hint hidden" id="ivAiSummary"></p>
+          <!-- 새로고침·앱 전환으로 끊긴 기본 면담을 이어 가는 안내(interview.js offerResume, 2026-12-18) -->
+          <div class="iv-resume hidden" id="ivResume" role="status"></div>
           <div class="iv-start-grid">
           <div class="iv-start-main">
           <p class="hint iv-howto">
