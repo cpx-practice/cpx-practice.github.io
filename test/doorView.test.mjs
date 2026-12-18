@@ -10,7 +10,12 @@ globalThis.document ??= {
     get innerHTML() { return this._t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); },
   }),
 };
-const { doorBodyHtml, doorSummary, vitalsText } = await import("../docs/doorView.js");
+const dv = await import("../docs/doorView.js");
+// 활력징후 항목 안의 띄어쓰기는 줄바꿈 없는 공백(U+00A0)이다 — 글자 비교는 보통 공백으로 바꿔서 한다.
+const sp = (s) => String(s).replace(/\u00a0/g, " ");
+const doorBodyHtml = (d) => sp(dv.doorBodyHtml(d));
+const { doorSummary } = dv;
+const vitalsText = (v) => sp(dv.vitalsText(v));
 
 // 예전 워커처럼 내원 사유·과제가 와도 화면에 싣지 않는다(2026-12-08 사용자 결정: 주호소는 물어서 알아낸다).
 const door = {
@@ -45,15 +50,23 @@ test("나쁜 소식: 경과·전할 결과, 가족이 들으면 면담 대상", 
 });
 
 test("접었을 때 활력징후 줄은 짧게, 값이 없으면 빈 문자열", async () => {
-  const { vitalsShort } = await import("../docs/doorView.js");
+  const vitalsShort = (v) => sp(dv.vitalsShort(v));
   assert.equal(vitalsShort({ sbp: 150, dbp: 90, hr: 88, rr: 18, temp: 36.8 }), "혈압 150/90 · 맥박 88 · 호흡 18 · 체온 36.8℃");
   assert.equal(vitalsShort(undefined), "");
 });
 
 test("산소포화도가 있으면 활력징후 줄에 붙는다", async () => {
-  const { vitalsText, vitalsShort } = await import("../docs/doorView.js");
+  const vitalsShort = (v) => sp(dv.vitalsShort(v));
   const v = { sbp: 128, dbp: 72, hr: 112, rr: 26, temp: 36.9, spo2: 92 };
   assert.match(vitalsText(v), /산소포화도 92%$/);
   assert.match(vitalsShort(v), /SpO2 92%$/);
   assert.ok(!/산소/.test(vitalsText({ sbp: 1, dbp: 1, hr: 1, rr: 1, temp: 36 })));
+});
+
+test("활력징후 한 항목 안에서는 줄이 바뀌지 않는다(SpO2 / 97% 처럼 값만 떨어지지 않게)", () => {
+  const v = { sbp: 122, dbp: 70, hr: 116, rr: 26, temp: 37.8, spo2: 97 };
+  for (const s of [dv.vitalsShort(v), dv.vitalsText(v)]) {
+    for (const part of s.split(" · ")) assert.ok(!part.includes(" "), `항목 안에 보통 공백: ${part}`);
+  }
+  assert.ok(dv.vitalsShort(v).endsWith("SpO2\u00a097%"));
 });
