@@ -117,3 +117,35 @@ test("힌트의 전신 증상 예외 주제는 scoring.js NO_SYSTEMIC_TOPICS 와
   const h = interviewHint([u("안녕하세요, 저는 의사 김민수입니다. 성함이 어떻게 되세요? 어떻게 오셨어요?")], { topic: "자살" });
   assert.ok(!h.items.some((x) => /전신 증상/.test(x)));
 });
+
+test("코칭 '놓친 단서': 칸을 읽고, 인용한 환자 말을 대화 줄과 잇고 🚩", async () => {
+  const { splitCoaching, coachingHtml, missedCueTurn } = await import("../docs/coaching.js");
+  const { evalCardHtml, talkHtml } = await import("../docs/evalView.js");
+  const { scoreRecord } = await import("../docs/scoring.js");
+  const md = [
+    "4. 임상추론 코칭",
+    "감별진단: 충수염. 게실염과의 감별은 다루지 않았다.",
+    "검사: 복부 CT 도 필요하다.",
+    "처치·설명: 금식과 입원 설명이 빠졌다.",
+    '놓친 단서: 환자가 "요즘 회사 일 때문에 잠을 잘 못 자요"라고 했는데 이어 묻지 않았다 — "잠은 어떻게 못 주무세요?"처럼 이어 물었으면 됐다.',
+    '다음엔: "열이 나지는 않으셨어요?" — 감별에 필요하다.',
+  ].join("\n");
+  const { rows } = splitCoaching(md);
+  assert.deepEqual(rows.map((r) => r.label), ["감별진단", "검사", "처치·설명", "놓친 단서", "다음엔"]);
+  const talk = [u("어디가 아프세요?"), a("배가 아파요. 요즘 회사 일 때문에 잠을 잘 못 자요."), u("언제부터요?"), a("어제부터요.")];
+  assert.equal(missedCueTurn(rows, talk), 1);
+  const html = coachingHtml(rows, { talk });
+  assert.match(html, /iv-coach-row cue/);
+  assert.match(html, /<button[^>]*data-turn="1"[^>]*>“?"?요즘 회사 일 때문에/);
+  assert.doesNotMatch(coachingHtml(rows), /data-turn/); // 대화가 없으면 글자 그대로
+  assert.equal(missedCueTurn(rows, [u("x"), a("다른 말")]), null); // 대화에 없는 인용은 잇지 않는다
+  assert.match(talkHtml(talk, { flagTurn: 1 }), /data-line="1"><span class="iv-flag"/);
+  const MARKS = { intro: "O", hpi: "O", ice: "O", redflag: "O", pmh: "O", safety: "O", consent: "O", vitals: "O", pe1: "O", pe2: "O", rapport: "O", order: "O", empathy: "O", summary: "O", language: "O", closing: "O" };
+  const scored = scoreRecord({ topic: "복통", marks: MARKS });
+  const card = evalCardHtml({ record: { total: scored.total }, mdText: md, topic: "복통", scored, nextHtml: "", records: null, canStudy: false, evidence: {}, talk, talkInCard: true });
+  assert.match(card, /iv-talk-line them flag/);
+  assert.match(card, /iv-coach-row cue/);
+  // "없음" 이면 표시만
+  const none = splitCoaching("임상추론 코칭\n감별진단: a\n놓친 단서: 없음 — 환자가 꺼낸 말을 잘 이어 물었다").rows;
+  assert.equal(missedCueTurn(none, talk), null);
+});

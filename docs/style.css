@@ -2560,3 +2560,7 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
   .it-row .it-val { grid-area: val; }
   .it-row .it-move { grid-area: move; }
 }
+/* 코칭 "놓친 단서"(2026-12-19) — 인용한 환자 말을 누르면 대화 그 줄로, 그 줄엔 🚩 */
+.iv-coach-row.cue .iv-coach-label { color: var(--grade-1); }
+.iv-flag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; color: var(--grade-1); background: color-mix(in srgb, var(--grade-1) 12%, transparent); }
+.iv-talk-line.flag { border-left: 3px solid var(--grade-1); }

@@ -6,7 +6,7 @@ import { fatalReason, missedRequired, compareWithPrevious, weakItems, scoreRecor
 import { matchTopic } from "./topics.js";
 import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
-import { splitCoaching, coachingHtml } from "./coaching.js";
+import { splitCoaching, coachingHtml, missedCueTurn } from "./coaching.js";
 import { transcriptReply } from "./evalRecord.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
@@ -96,13 +96,16 @@ export function saidHtml(ev, mark = "O", jump = false) {
 // 대화 한 줄씩 — 인용 단추(data-turn)가 가리키는 자리(data-line)를 단다. talk 은 itemEvidence 에 넘긴 것과 같은 배열이어야 한다.
 // 기록에서 되살린 대화(parseTranscript)는 line 에 전사 그대로가 있고, 면담 중 대화는 저장 전사와 같은 꼴로 만든다(buildTranscript).
 // span 으로 그린다 — 기록 상세의 문진 전사 칸이 <pre> 라서(줄바꿈 그대로) 블록 요소를 넣을 수 없다.
-export function talkHtml(talk) {
+// flagTurn: 코칭 "놓친 단서"가 가리키는 환자 말 — 그 줄에 🚩 를 붙인다.
+export function talkHtml(talk, { flagTurn = null } = {}) {
   if (!Array.isArray(talk) || !talk.length) return "";
   return talk
     .map((h, i) => {
       if (h.role === "user" && /^\s*평가\s*$/.test(String(h.text || ""))) return "";
       const line = h.line || (h.role === "user" ? `의사: ${h.text}` : transcriptReply(h.text));
-      return line ? `<span class="iv-talk-line ${h.role === "user" ? "me" : "them"}" data-line="${i}">${esc(line)}</span>` : "";
+      if (!line) return "";
+      const flag = i === flagTurn;
+      return `<span class="iv-talk-line ${h.role === "user" ? "me" : "them"}${flag ? " flag" : ""}" data-line="${i}">${flag ? '<span class="iv-flag" title="놓친 단서">🚩 놓친 단서</span>' : ""}${esc(line)}</span>`;
     })
     .join("");
 }
@@ -250,7 +253,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   const bad = isBadNewsTopic(topic || record.topic);
   // 모델이 채점문에 남기는 처리 메모("진찰 없이 평가가 들어왔으므로 II 항목은 모두 N으로 처리함")는 학생에게 뜻이 없다 — 걷는다.
   const narrative = dropMetaNotes(items.length >= 2 ? stripEvalItems(coach.rest) : coach.rest);
-  const lines = talk ? talkHtml(talk) : "";
+  const lines = talk ? talkHtml(talk, { flagTurn: missedCueTurn(coach.rows, talk) }) : "";
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
@@ -267,7 +270,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${timingHtml(timing)}
         ${lines && evidence ? `<p class="hint iv-said-tip">따옴표 안의 말을 누르면 대화에서 그 줄을 보여 줍니다.</p>` : ""}
         ${scoreTableHtml(scored, items, evidence, { badNews: bad, jump: !!lines })}
-        ${coachingHtml(coach.rows)}
+        ${coachingHtml(coach.rows, { talk: lines ? talk : null })}
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
         ${lines && talkInCard ? `<details class="iv-talk"><summary>대화 다시 보기</summary><div class="iv-talk-body">${lines}</div></details>` : ""}

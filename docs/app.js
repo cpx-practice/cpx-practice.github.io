@@ -62,6 +62,7 @@ import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./ad
 import { initInterviewTab, redFlagQuestions } from "./interview.js";
 import { recordCardHtml, talkHtml } from "./evalView.js";
 import { showTurn } from "./talkJump.js";
+import { splitCoaching, missedCueTurn } from "./coaching.js";
 import { memoBoxHtml, bindMemo } from "./myMemo.js";
 import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
@@ -1119,7 +1120,8 @@ async function openDetail(r) {
       ? renderMarkdown(tabulateEvaluation(evalText))
       : '<p class="muted">(채점 결과 원문이 저장되지 않은 기록입니다)</p>';
 
-  const lines = talk ? talkHtml(talk) : "";
+  // 코칭 "놓친 단서"가 가리키는 환자 말에 🚩 (결과 창 "대화 다시 보기"와 같게)
+  const lines = talk ? talkHtml(talk, { flagTurn: evalText ? missedCueTurn(splitCoaching(evalText).rows, talk) : null }) : "";
   if (lines) {
     $("paneScript").innerHTML = lines;
     if (body.transcriptTruncated) $("paneScript").append("\n— 앞부분이 길어 잘렸습니다 —");
