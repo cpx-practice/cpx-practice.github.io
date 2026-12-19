@@ -17,7 +17,7 @@
 import { doc, collection, setDoc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { memoBoxHtml, activateMemoBox, bindMemo } from "./myMemo.js";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { TOPICS, TOPIC_GROUPS } from "./topics.js";
+import { TOPICS, TOPIC_GROUPS, hasNoPhysicalExam } from "./topics.js";
 import { chunkText } from "./image.js";
 import { writeReport, reportErrorText } from "./reportId.js";
 import { escapeHtml as esc } from "./markdown.js";
@@ -29,6 +29,7 @@ import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
 import { goalChoices, loadGoal, saveGoal, goalOutcome, goalResultHtml, goalPickerHtml, goalBannerText } from "./goal.js";
 import { showTurn } from "./talkJump.js";
+import { interviewHint, hintText } from "./hint.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
@@ -196,6 +197,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   let sessionId = null;
   // 이번 면담의 목표(goal.js) — 시작할 때 저장본을 읽어 두고, 평가가 끝나면 달성 여부를 보여 준 뒤 지운다.
   let activeGoal = null;
+  // 이번 면담에서 힌트를 본 횟수 — 결과 창에 한 줄로 알려 준다(점수와는 무관).
+  let hintsUsed = 0;
+  // 힌트 단추는 연습 모드에서만 — 시험 모드·모의고사에서는 숨긴다.
+  function syncHintButton() {
+    $("btnHint").classList.toggle("hidden", examMode() || !!mock);
+  }
   const myGoal = () => loadGoal(localStorage, auth.currentUser?.uid);
   let evalDone = false; // 평가가 끝났는지 — 오류 제보에 주제를 넣어도 되는 때(평가 전에는 무작위 케이스를 가려야 한다)
   let sending = false;
@@ -814,6 +821,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       activeGoal = null;
     }
     const badNews = String(topic || record.topic || "").trim() === "나쁜 소식 전하기";
+    const hintLine = hintsUsed ? `<p class="hint iv-hint-used">이번 면담에서 힌트를 ${hintsUsed}번 봤습니다. 다음엔 힌트 없이 해 보세요.</p>` : "";
     if (mock && !mock.finished) {
       mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
       nextHtml = mockNextHtml(mock);
@@ -834,7 +842,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       evidence,
       talk,
       talkInCard: true,
-      goalHtml: goalResultHtml(outcome),
+      goalHtml: goalResultHtml(outcome) + hintLine,
       // 다음 목표 고르기 — 모의고사 중에는 다음 문제가 정해져 있어 묻지 않는다.
       pickHtml: mock ? "" : goalPickerHtml(goalChoices(scored, { badNews }), myGoal()),
     });
@@ -1380,6 +1388,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         (examMode() ? ` <span class="iv-mode-chip">시험 모드</span>` : "") + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
       showDoor(data.door);
       activeGoal = myGoal();
+      hintsUsed = 0;
+      syncHintButton();
       addTopicBar();
       ivStatus.textContent = "";
       showChatPanel();
@@ -1539,6 +1549,18 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     sendMessage(ivInput.value);
   });
   $("btnCuePE").addEventListener("click", () => sendMessage("진찰"));
+  $("btnHint").addEventListener("click", async () => {
+    if (!systemPrompt || examMode() || mock) return;
+    const topic = topicLabel && topicLabel !== "무작위" ? topicLabel : "";
+    const h = interviewHint(history, {
+      redFlagQs: topic ? await redFlagQuestions(topic) : [],
+      badNews: topic === "나쁜 소식 전하기",
+      noPE: !!topic && hasNoPhysicalExam(topic),
+      topic,
+    });
+    hintsUsed += 1;
+    addBubble("__note", hintText(h));
+  });
   // 평가는 면담을 끝낸다 — 폰에서는 바로 옆 진찰 버튼을 누르려다 잘못 누르기 쉬워 한 번 묻는다(2026-12-08 UX 평가).
   // 직접 "평가"라고 입력한 경우는 뜻이 분명하니 묻지 않는다.
   // 기본 confirm 대신 사이트 모양의 확인 창(2026-12-11).
@@ -1780,6 +1802,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     chatTitle.innerHTML = "면담 중" + (s.exam ? ` <span class="iv-mode-chip">시험 모드</span>` : "");
     showDoor(s.door);
     activeGoal = myGoal();
+    hintsUsed = 0;
+    syncHintButton();
     addTopicBar();
     for (const h of history) {
       if (h.role === "user") addBubble("의사", h.text);

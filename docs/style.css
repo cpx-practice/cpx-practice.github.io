@@ -2534,3 +2534,29 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-eval-card > .iv-goal-pick,
 .iv-eval-card > .iv-said-tip,
 .iv-eval-card > .iv-talk { margin-left: 16px; margin-right: 16px; }
+
+/* ---------- 힌트 · 시험일 계획 · 항목별 추이 (2026-12-19) ---------- */
+.iv-hint-used { margin: 4px 16px 8px; font-size: 0.8rem; }
+.home-plan .panel-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.home-dday { font-size: 1.25rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.home-plan-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.86rem; }
+.home-plan-form input[type="date"] { margin-left: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+.home-plan-edit { margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+.home-plan-edit > summary { cursor: pointer; }
+.it-list { display: flex; flex-direction: column; }
+.it-row { display: grid; grid-template-columns: minmax(110px, 13em) 1fr 7.5em 4.5em; align-items: center; gap: 10px; padding: 5px 0; font-size: 0.83rem; }
+.it-label { word-break: keep-all; }
+.it-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.it-prev { margin-left: 6px; color: var(--muted); font-size: 0.75rem; }
+.it-move { font-size: 0.78rem; white-space: nowrap; text-align: right; }
+.it-move.up { color: var(--grade-4); }
+.it-move.down { color: var(--grade-1); }
+.it-move.same, .it-move.none { color: var(--muted); }
+.it-foot { margin-top: 8px; }
+@media (max-width: 640px) {
+  .it-row { grid-template-columns: 1fr auto; grid-template-areas: "label move" "bar val"; row-gap: 3px; }
+  .it-row .it-label { grid-area: label; }
+  .it-row .sbar-track { grid-area: bar; }
+  .it-row .it-val { grid-area: val; }
+  .it-row .it-move { grid-area: move; }
+}
