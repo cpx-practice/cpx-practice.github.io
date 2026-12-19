@@ -271,7 +271,6 @@ const homeTab = initHomeTab({
   getRecords: () => currentRows,
   canInterview: () => tabInterview && !tabInterview.classList.contains("hidden"),
   onStartInterview: startInterviewOn,
-  getUid: () => auth.currentUser?.uid || "",
   getFeatures: () => appConfig.features || {},
   onStartMock(set, mode) {
     activateView("interview");

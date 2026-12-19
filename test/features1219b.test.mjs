@@ -1,4 +1,4 @@
-// 2026-12-19: 연습 모드 힌트(hint.js), 시험일까지 연습 계획(examPlan.js), 항목별 추이(trend.js).  cd cpx-tracker && node --test
+// 2026-12-19: 연습 모드 힌트(hint.js), 항목별 추이(trend.js), 코칭 놓친 단서(coaching.js).  cd cpx-tracker && node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -11,7 +11,6 @@ globalThis.document ??= {
 };
 const { interviewHint, hintText, NO_SYSTEMIC } = await import("../docs/hint.js");
 const { readFileSync } = await import("node:fs");
-const P = await import("../docs/examPlan.js");
 const { itemTrend, itemTrendHtml } = await import("../docs/trend.js");
 
 const u = (text) => ({ role: "user", text });
@@ -56,38 +55,6 @@ test("힌트: 진찰 없는 주제는 진찰로 넘어가라 하지 않고, 나�
   assert.ok(!h.items.some((x) => /진찰/.test(x)));
   const b = interviewHint([u("안녕하세요, 성함과 생년월일 말씀해 주시겠어요?")], { badNews: true });
   assert.match(b.items[0], /알고 계신 것/);
-});
-
-test("시험일 계획: 남은 날로 하루 몇 주제, 오늘 주제는 안 해 본 것 먼저", () => {
-  const topics = ["복통", "두통", "기침", "발열", "어지럼"].map((name) => ({ name }));
-  const stats = new Map([["복통", { count: 2, last: 60 }], ["두통", { count: 1, last: 90 }]]);
-  const today = new Date(2026, 11, 19, 15, 0);
-  const plan = P.examPlan({ examDate: "2026-12-21", today, topics, stats });
-  assert.equal(plan.daysLeft, 2);
-  assert.equal(plan.untried, 3);
-  assert.equal(plan.weak, 1);
-  assert.equal(plan.perDay, 2); // 4개 ÷ 2일
-  assert.equal(plan.today.length, 2);
-  assert.ok(plan.today.every((t) => t.why === "new"));
-  const html = P.examPlanHtml(plan, "2026-12-21", { canIv: true });
-  assert.match(html, /D-2/);
-  assert.match(html, /data-act="start"/);
-  // 같은 날엔 같은 주제
-  assert.deepEqual(P.examPlan({ examDate: "2026-12-21", today: new Date(2026, 11, 19, 23, 0), topics, stats }).today, plan.today);
-  // 지난 날짜·날짜 없음
-  assert.match(P.examPlanHtml(P.examPlan({ examDate: "2026-12-01", today, topics, stats }), "2026-12-01"), /지났습니다/);
-  assert.equal(P.examPlan({ examDate: "", today, topics, stats }), null);
-  assert.match(P.examPlanHtml(null, ""), /type="date"/);
-});
-
-test("시험일 저장: 형식이 맞는 날짜만, 계정마다", () => {
-  const mem = new Map();
-  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
-  P.saveExamDate(st, "u1", "2027-01-20");
-  assert.equal(P.loadExamDate(st, "u1"), "2027-01-20");
-  assert.equal(P.loadExamDate(st, "u2"), "");
-  P.saveExamDate(st, "u1", "내일");
-  assert.equal(P.loadExamDate(st, "u1"), "");
 });
 
 test("항목별 추이: 최근 5회 대 그 전 5회, 낮은 것부터", () => {

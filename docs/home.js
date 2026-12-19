@@ -5,7 +5,6 @@ import { escapeHtml } from "./markdown.js";
 import { matchTopic, hasNoPhysicalExam } from "./topics.js";
 import { weakItems, isFriendRecord } from "./scoring.js";
 import { fmtDateTime, reopenText } from "./export.js";
-import { examPlan, examPlanHtml, loadExamDate, saveExamDate } from "./examPlan.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -26,7 +25,7 @@ function usesOwnKey() {
   }
 }
 
-export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, onFlash, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet, onOpenRecord, getUid } = {}) {
+export function initHomeTab({ getRecords, canInterview, onStartInterview, onStudy, onFlash, goto, endpoint, getToken, getFeatures, onStartMock, onStudySet, onOpenRecord } = {}) {
   const body = $("homeBody");
   if (!body) return { refresh() {} };
   let topics = [];
@@ -231,13 +230,7 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
           `</div>`
         : "";
 
-    // --- 시험일까지 연습 계획 (examPlan.js) — 날짜는 이 기기에 저장 ---
-    const examDate = loadExamDate(localStorage, getUid && getUid());
-    const planCard = topics.length
-      ? examPlanHtml(examPlan({ examDate, topics, stats, rows: aiRows }), examDate, { canIv })
-      : "";
-
-    body.innerHTML = hero + mockCard + `<div class="home-grid">${progress}${trend}${planCard}${next}${recentList}</div>`;
+    body.innerHTML = hero + mockCard + `<div class="home-grid">${progress}${trend}${next}${recentList}</div>`;
   }
 
   body.addEventListener("click", (e) => {
@@ -252,10 +245,6 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
     else if (act === "goto") goto && goto(el.dataset.view);
     else if (act === "mock") onStartMock && onStartMock("icm", el.dataset.mode);
     else if (act === "mock-study") onStudySet && onStudySet("icm");
-    else if (act === "plan-clear") {
-      saveExamDate(localStorage, getUid && getUid(), "");
-      render();
-    }
     else if (act === "own-key") {
       // 면담 탭의 "AI 변경"(키 입력 화면)을 연다.
       goto && goto("interview");
@@ -269,15 +258,6 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
         }
       }, 0);
     }
-  });
-
-  // 시험일 저장 — 날짜 칸의 form 제출.
-  body.addEventListener("submit", (e) => {
-    const f = e.target.closest("[data-plan-form]");
-    if (!f) return;
-    e.preventDefault();
-    saveExamDate(localStorage, getUid && getUid(), f.elements.examDate.value);
-    render();
   });
 
   return {
