@@ -65,6 +65,8 @@
 <link rel="modulepreload" href="ivResume.js" />
 <link rel="modulepreload" href="goal.js" />
 <link rel="modulepreload" href="talkJump.js" />
+<link rel="modulepreload" href="hint.js" />
+<link rel="modulepreload" href="trend.js" />
 <link rel="modulepreload" href="flashSync.js" />
 </head>
 <body>
@@ -276,6 +278,11 @@
           </div>
 
           <div class="panel">
+            <h2>항목별 추이</h2>
+            <div id="itemTrend"></div>
+          </div>
+
+          <div class="panel">
             <h2>케이스별 점수</h2>
             <p class="hint">
               전체 주제의 점수입니다. 해본 케이스를 누르면 회차별 점수가 펼쳐지고,
@@ -468,6 +475,7 @@
           <div class="iv-quick">
             <button type="button" class="btn small ghost" id="btnCuePE">진찰</button>
             <button type="button" class="btn small ghost" id="btnCueEval">평가</button>
+            <button type="button" class="btn small ghost" id="btnHint" title="아직 다루지 않은 영역만 알려 줍니다(연습 모드)">💡 힌트</button>
             <label class="iv-tts hidden" id="ivTtsWrap"><input type="checkbox" id="ivTts" /> 환자 목소리</label>
             <label class="iv-tts iv-hands hidden" id="ivHandsWrap" title="말을 마치고 잠시 조용하면 자동으로 보내고, 환자 답이 끝나면 다시 듣습니다"><input type="checkbox" id="ivHands" /> 말로만 면담</label>
             <span class="iv-tts-note hidden" id="ivTtsNote"></span>

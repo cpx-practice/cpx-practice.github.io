@@ -2,6 +2,7 @@
 // Firestore 를 직접 만지지 않는다 (app.js 가 넘겨준 rows 로만 계산).
 
 import { TOPICS, matchTopic, normalizeTopic, hasNoPhysicalExam } from "./topics.js";
+import { itemTrend, itemTrendHtml } from "./trend.js";
 
 const MAX = { history: 60, pe: 20, ppi: 20 };
 
@@ -164,6 +165,8 @@ export function renderAnalytics(rows, opts = {}) {
   body.classList.remove("hidden");
 
   renderSections(stats);
+  // 항목별 추이 — 칸이 있으면(index.html #itemTrend) 그린다.
+  if (el("itemTrend")) el("itemTrend").innerHTML = itemTrendHtml(itemTrend(rows));
   renderCases(stats);
 }
 
