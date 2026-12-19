@@ -2489,3 +2489,48 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-eval-ask { width: min(440px, 100%); }
 .iv-eval-ask .hint { margin: 0 0 10px; }
 .iv-eval-ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* ---------- 인용 누르면 대화 그 줄로 · 다음 면담 목표 하나 (2026-12-19) ---------- */
+.iv-said-tip { margin: 8px 0 0; font-size: 0.75rem; }
+.iv-said-q {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent);
+  text-underline-offset: 3px;
+}
+.iv-said-q:hover q, .iv-said-q:focus-visible q { color: var(--accent); }
+.iv-said-q + .iv-said-q { margin-left: 4px; }
+.iv-talk { margin: 12px 0 0; border: 1px solid var(--border); border-radius: 8px; }
+.iv-talk > summary { padding: 9px 12px; cursor: pointer; font-size: 0.86rem; font-weight: 600; }
+.iv-talk-body { padding: 4px 12px 10px; max-height: 60vh; overflow-y: auto; font-size: 0.85rem; line-height: 1.7; }
+.iv-talk-line { display: block; margin: 0 -6px 0.7em; padding: 2px 6px; border-radius: 6px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; transition: background 0.4s; }
+.iv-talk-line.me { color: var(--text); }
+.iv-talk-line.them { color: var(--muted); }
+.iv-talk-line.hit { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+#paneScript .iv-talk-line { margin-bottom: 1em; }
+.iv-topicbar { flex-wrap: wrap; }
+.iv-goal-banner { flex-basis: 100%; padding-left: 16px; color: var(--text); font-weight: 600; }
+.iv-goal-result { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 0.9rem; border: 1px solid var(--border); border-left: 4px solid var(--muted); }
+.iv-goal-result.met { border-left-color: var(--grade-4); }
+.iv-goal-result.better { border-left-color: var(--grade-2); }
+.iv-goal-result.miss { border-left-color: var(--grade-1); }
+.iv-goal-word { margin-left: 4px; font-weight: 700; }
+.iv-goal-result.met .iv-goal-word { color: var(--grade-4); }
+.iv-goal-result.miss .iv-goal-word { color: var(--grade-1); }
+.iv-goal-pick { margin: 10px 0 4px; }
+.iv-goal-head { font-size: 0.86rem; }
+.iv-goal-head .hint { display: block; font-size: 0.75rem; }
+.iv-goal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.iv-goal-chip {
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--inset);
+  font: inherit; font-size: 0.8rem; color: var(--text); cursor: pointer; min-height: 32px;
+}
+.iv-goal-chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.iv-goal-chip .mk-mini { margin-left: 2px; font-weight: 700; opacity: 0.8; }
+@media (pointer: coarse) { .iv-goal-chip { min-height: 40px; } }
+@media print { .iv-goal-pick, .iv-talk { display: none; } }
+/* 결과 카드 안쪽 여백(위 2026-12-09 규칙과 같게) */
+.iv-eval-card > .iv-goal-result,
+.iv-eval-card > .iv-goal-pick,
+.iv-eval-card > .iv-said-tip,
+.iv-eval-card > .iv-talk { margin-left: 16px; margin-right: 16px; }

@@ -23,12 +23,13 @@ function clip(text, re) {
   return (from > 0 ? "…" : "") + hit.slice(from, from + MAX_LEN - 2) + (from + MAX_LEN - 2 < hit.length ? "…" : "");
 }
 
+// list 는 [{ t: 말, h: 대화(history) 안 자리 }]. 돌려주는 값도 같은 꼴 — 인용을 누르면 대화의 그 줄로 가게 자리를 함께 넘긴다.
 function pick(list, re, max = MAX_QUOTES) {
   const out = [];
-  for (const t of list) {
-    if (!re.test(t)) continue;
-    const q = clip(t, re);
-    if (!out.includes(q)) out.push(q);
+  for (const x of list) {
+    if (!re.test(x.t)) continue;
+    const q = clip(x.t, re);
+    if (!out.some((o) => o.t === q)) out.push({ t: q, h: x.h });
     if (out.length >= max) break;
   }
   return out;
@@ -38,40 +39,53 @@ const anyOf = (...res) => new RegExp(res.map((r) => r.source).join("|"));
 
 /**
  * history: [{role, text}] — "평가" 직전까지의 대화. opts.redFlagQs: 이 주제의 위험 신호 질문, opts.badNews: 나쁜 소식 전하기 주제인지.
- * 돌려주는 값: { [marks 키]: { quotes: [학생 말…], note?: "…" } }. 찾은 것이 없는 항목은 빠진다.
+ * 돌려주는 값: { [marks 키]: { quotes: [학생 말…], at?: [그 말의 history 자리…], note?: "…" } }. 찾은 것이 없는 항목은 빠진다.
+ * at 은 quotes 와 같은 순서다 — 결과 창·기록 상세에서 인용을 누르면 대화의 그 줄로 간다.
  */
 export function itemEvidence(history, opts = {}) {
   if (!Array.isArray(history)) return {};
   const cut = history.findIndex((h) => h.role === "user" && /^\s*평가\s*$/.test(String(h.text || "")));
-  const turns = (cut >= 0 ? history.slice(0, cut) : history).filter((h) => h.role === "user").map((h) => String(h.text || ""));
+  const upto = cut >= 0 ? cut : history.length;
+  // 학생 말만, 대화 안 자리(h)와 함께. at 으로 돌려줘 결과 창·기록 상세에서 그 줄로 갈 수 있게 한다.
+  const turns = [];
+  for (let h = 0; h < upto; h++) if (history[h]?.role === "user") turns.push({ h, text: String(history[h].text || "") });
   // 괄호 안(진찰 동작 지문)은 말이 아니라서 문진 항목 근거에서는 뺀다.
   const plain = (t) => t.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-  const said = turns.map((t, i) => ({ i, raw: t, t: plain(t) })).filter((x) => !CUE.test(x.raw) && x.t);
-  const peStart = turns.findIndex((t) => /^\s*진찰\s*$/.test(t) || PAREN_EXAM.test(t));
+  const said = turns.map((x, i) => ({ i, h: x.h, raw: x.text, t: plain(x.text) })).filter((x) => !CUE.test(x.raw) && x.t);
+  const peStart = turns.findIndex((x) => /^\s*진찰\s*$/.test(x.text) || PAREN_EXAM.test(x.text));
   let lastAct = -1;
-  turns.forEach((t, i) => {
+  turns.forEach((x, i) => {
+    const t = x.text;
     if (peStart >= 0 && i >= peStart && !CUE.test(t) && (PAREN_EXAM.test(t) || CHECKS.examAct.test(t))) lastAct = i;
   });
-  const before = said.filter((x) => peStart < 0 || x.i < peStart).map((x) => x.t);
-  const pe = peStart < 0 ? [] : said.filter((x) => x.i >= peStart && x.i <= lastAct).map((x) => x.raw.replace(/\s+/g, " ").trim());
-  const after = said.filter((x) => peStart < 0 ? false : x.i > Math.max(peStart, lastAct)).map((x) => x.t);
-  const all = said.map((x) => x.t);
+  const tp = (x) => ({ t: x.t, h: x.h });
+  const before = said.filter((x) => peStart < 0 || x.i < peStart).map(tp);
+  const pe = peStart < 0 ? [] : said.filter((x) => x.i >= peStart && x.i <= lastAct).map((x) => ({ t: x.raw.replace(/\s+/g, " ").trim(), h: x.h }));
+  const after = said.filter((x) => peStart < 0 ? false : x.i > Math.max(peStart, lastAct)).map(tp);
+  const all = said.map(tp);
 
   const ev = {};
-  const put = (key, quotes, note) => {
-    if (quotes.length || note) ev[key] = note ? { quotes, note } : { quotes };
+  const put = (key, picked, note) => {
+    if (!picked.length && !note) return;
+    const e = { quotes: picked.map((p) => p.t) };
+    if (picked.length) e.at = picked.map((p) => p.h);
+    if (note) e.note = note;
+    ev[key] = e;
   };
+  const whole = (x) => ({ t: clip(x.t), h: x.h });
 
   put("intro", pick(all.slice(0, 4), anyOf(CHECKS.selfIntro, CHECKS.openQ, CHECKS.idCheck)));
   put("summary", pick(all, anyOf(CHECKS.summary, CHECKS.peSummary)));
   put("closing", pick(all.slice(-3).reverse(), CHECKS.closing, 1));
 
   if (!opts.badNews) {
-    const qs = before.filter((t) => QUESTION.test(t) && !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(t));
+    const qs = before.filter((x) => QUESTION.test(x.t) && !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(x.t));
     if (qs.length) put("hpi", [], `${peStart >= 0 ? "진찰 전" : "면담 중"} 질문 ${qs.length}개`);
     put("ice", pick(all, anyOf(CHECKS.iceIdea, CHECKS.iceConcern, CHECKS.iceExpect)));
-    const flags = Array.isArray(opts.redFlagQs) && opts.redFlagQs.length ? before.filter((t) => redFlagHits(opts.redFlagQs, [t]) > 0) : [];
-    put("redflag", [...new Set([...flags.map((t) => clip(t)), ...pick(before, CHECKS.weight, 1)])].slice(0, MAX_QUOTES));
+    const flags = Array.isArray(opts.redFlagQs) && opts.redFlagQs.length ? before.filter((x) => redFlagHits(opts.redFlagQs, [x.t]) > 0) : [];
+    const rf = [];
+    for (const x of [...flags.map(whole), ...pick(before, CHECKS.weight, 1)]) if (!rf.some((o) => o.t === x.t)) rf.push(x);
+    put("redflag", rf.slice(0, MAX_QUOTES));
     put("pmh", pick(before, CHECKS.pmh));
     // 마무리(진찰 뒤, 진찰이 없으면 끝 네 마디)에서 안내한 말
     const closingTalk = peStart >= 0 ? after : all.slice(-4);
@@ -80,12 +94,12 @@ export function itemEvidence(history, opts = {}) {
 
   if (pe.length) {
     // 진찰 신호 바로 앞 말까지 — "진찰하겠습니다, 괜찮으세요?"를 신호 전에 하는 학생이 많다.
-    const prev = said.filter((x) => x.i === peStart - 1).map((x) => x.t);
-    put("consent", pick([...prev, ...pe.map(plain)], anyOf(CHECKS.consentPermit, CHECKS.consent), 1));
+    const prev = said.filter((x) => x.i === peStart - 1).map(tp);
+    put("consent", pick([...prev, ...pe.map((x) => ({ t: plain(x.t), h: x.h }))], anyOf(CHECKS.consentPermit, CHECKS.consent), 1));
     put("vitals", pick(pe, VITALS, 1));
-    const acts = pe.filter((t) => (PAREN_EXAM.test(t) || CHECKS.examAct.test(t)) && !VITALS.test(t));
+    const acts = pe.filter((x) => (PAREN_EXAM.test(x.t) || CHECKS.examAct.test(x.t)) && !VITALS.test(x.t));
     // 핵심 수기 1·2 는 어느 진찰이 어느 칸인지 말로 가를 수 없어 진찰 동작을 1 칸에 모아 보여 준다.
-    put("pe1", acts.slice(0, 3).map((t) => clip(t)));
+    put("pe1", acts.slice(0, 3).map(whole));
   }
   return ev;
 }
