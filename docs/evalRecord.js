@@ -68,8 +68,10 @@ export function parseTranscript(script) {
     const t = block.trim();
     if (!t) continue;
     const m = t.match(/^의사:\s*([\s\S]*)$/);
-    if (m) out.push({ role: "user", text: m[1].trim() });
-    else out.push({ role: "assistant", text: t.replace(/^(환자|진찰):\s*/, "") });
+    // line 은 전사에 적힌 그대로("환자:"·"진찰:" 포함) — 기록 상세의 문진 전사 탭이 이 순서·자리로 줄을 그린다(evalView talkHtml).
+    // 면담 중 대화의 raw 는 서명용 원문이라 이름을 피했다.
+    if (m) out.push({ role: "user", text: m[1].trim(), line: t });
+    else out.push({ role: "assistant", text: t.replace(/^(환자|진찰):\s*/, ""), line: t });
   }
   return out;
 }

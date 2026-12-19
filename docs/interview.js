@@ -27,6 +27,8 @@ import { isFriendRecord, scoreRecord, auditMarks, PAREN_EXAM, reconcileNarrative
 import { EXAM_SETS } from "./examSets.js";
 import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
+import { goalChoices, loadGoal, saveGoal, goalOutcome, goalResultHtml, goalPickerHtml, goalBannerText } from "./goal.js";
+import { showTurn } from "./talkJump.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
@@ -192,6 +194,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   let ivStartedAt = 0; // 면담을 시작한 시각 (영역별 걸린 시간의 출발점)
   let topicLabel = "";
   let sessionId = null;
+  // 이번 면담의 목표(goal.js) — 시작할 때 저장본을 읽어 두고, 평가가 끝나면 달성 여부를 보여 준 뒤 지운다.
+  let activeGoal = null;
+  const myGoal = () => loadGoal(localStorage, auth.currentUser?.uid);
   let evalDone = false; // 평가가 끝났는지 — 오류 제보에 주제를 넣어도 되는 때(평가 전에는 무작위 케이스를 가려야 한다)
   let sending = false;
   let walkedOut = false; // 환자가 퇴실한 면담 — 서버(misconduct.js)의 고정 응답을 알아보고 입력을 막는다
@@ -579,6 +584,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const bar = document.createElement("div");
     bar.className = "iv-topicbar";
     bar.innerHTML = `<span class="dot"></span> 면담이 시작되었습니다 — 먼저 말을 걸어보세요`;
+    // 지난 결과 창에서 고른 목표가 있으면 시작 줄 아래에 한 번 보여 준다(채점 항목 이름이라 주제는 드러나지 않는다).
+    if (activeGoal) bar.insertAdjacentHTML("beforeend", `<span class="iv-goal-banner">🎯 ${esc(goalBannerText(activeGoal))}</span>`);
     chatLog.appendChild(bar);
   }
 
@@ -775,6 +782,20 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     topicSelect.dispatchEvent(new Event("change", { bubbles: true }));
     $("btnStartInterview").click();
   });
+  // "내가 한 말" 인용을 누르면 결과 창 아래 "대화 다시 보기"를 펼쳐 그 줄을 보여 준다.
+  $("ivResultBody").addEventListener("click", (e) => {
+    const q = e.target.closest("[data-turn]");
+    if (q) showTurn($("ivResultBody"), q.dataset.turn);
+  });
+  // 다음 면담 목표 — 칩 하나를 고르면 저장, 같은 칩을 다시 누르면 지운다.
+  $("ivResultBody").addEventListener("click", (e) => {
+    const c = e.target.closest("[data-goal]");
+    if (!c) return;
+    const uid = auth.currentUser?.uid;
+    const on = c.getAttribute("aria-pressed") === "true";
+    saveGoal(localStorage, uid, on ? null : { key: c.dataset.goal, label: c.dataset.goalLabel, mark: c.dataset.goalMark, setAt: Date.now() });
+    c.closest(".iv-goal-chips")?.querySelectorAll("[data-goal]").forEach((b) => b.setAttribute("aria-pressed", String(!on && b === c)));
+  });
   $("ivResultBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-study]");
     if (!b || !onStudy) return;
@@ -783,8 +804,16 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     onStudy(topic, b.dataset.study || "");
   });
 
-  function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null } = {}) {
+  function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null, talk = null } = {}) {
     let nextHtml;
+    // 이번 면담의 목표 결과 — 보여 준 뒤 저장본을 지운다(그사이 다른 기기·창에서 새로 고른 목표는 남긴다).
+    const outcome = goalOutcome(activeGoal, scored);
+    if (activeGoal) {
+      const uid = auth.currentUser?.uid;
+      if (myGoal()?.setAt === activeGoal.setAt) saveGoal(localStorage, uid, null);
+      activeGoal = null;
+    }
+    const badNews = String(topic || record.topic || "").trim() === "나쁜 소식 전하기";
     if (mock && !mock.finished) {
       mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
       nextHtml = mockNextHtml(mock);
@@ -803,6 +832,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       canStudy: !!onStudy,
       timing,
       evidence,
+      talk,
+      talkInCard: true,
+      goalHtml: goalResultHtml(outcome),
+      // 다음 목표 고르기 — 모의고사 중에는 다음 문제가 정해져 있어 묻지 않는다.
+      pickHtml: mock ? "" : goalPickerHtml(goalChoices(scored, { badNews }), myGoal()),
     });
     // 내 메모 — 기록이 저장되면(saveRecord) 저장 단추가 열린다.
     $("ivResultBody").insertAdjacentHTML("beforeend", memoBoxHtml(""));
@@ -1345,6 +1379,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         (mock && mock.total ? ` <span class="iv-mode-chip">모의고사 ${Math.min((mock.results || []).length + 1, mock.total)}/${mock.total}</span>` : "") +
         (examMode() ? ` <span class="iv-mode-chip">시험 모드</span>` : "") + (adminOn && data.sessionId && data.model ? ` <span class="iv-model">${esc(shortModel(data.model))}</span>` : "");
       showDoor(data.door);
+      activeGoal = myGoal();
       addTopicBar();
       ivStatus.textContent = "";
       showChatPanel();
@@ -1465,7 +1500,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         // 이 주제의 필수 검사 가운데 빠지거나 어긋난 것 — 모델이 Safety 근거를 "필수/학생" 형식으로 잘 쓰지 않아 기록 칸에서 따로 보여 준다.
         const missed = missedRequired(record);
         if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
-        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence });
+        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence, talk });
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
         const savedId = await saveRecord(record, shown);
         activateMemoBox($("ivResultBody"), savedId);
@@ -1744,6 +1779,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     chatLog.classList.toggle("iv-exam", !!s.exam);
     chatTitle.innerHTML = "면담 중" + (s.exam ? ` <span class="iv-mode-chip">시험 모드</span>` : "");
     showDoor(s.door);
+    activeGoal = myGoal();
     addTopicBar();
     for (const h of history) {
       if (h.role === "user") addBubble("의사", h.text);

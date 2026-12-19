@@ -60,7 +60,8 @@ import { isFriendRecord } from "./scoring.js";
 import { initAdminUsage } from "./adminUsage.js";
 import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./adminRecords.js";
 import { initInterviewTab, redFlagQuestions } from "./interview.js";
-import { recordCardHtml } from "./evalView.js";
+import { recordCardHtml, talkHtml } from "./evalView.js";
+import { showTurn } from "./talkJump.js";
 import { memoBoxHtml, bindMemo } from "./myMemo.js";
 import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
@@ -1100,11 +1101,13 @@ async function openDetail(r) {
   const script = trimTranscript(joinChunks(body.transcriptChunks, body.transcript));
   // 항목 표시(marks)가 있는 기록은 결과 창과 같은 카드로(점수표·놓친 항목만·걸린 시간·내가 한 말). 옛 기록은 채점 원문 그대로.
   let card = null;
+  // 전사를 한 번만 되살려 카드의 "내가 한 말"과 문진 전사 탭의 줄(data-line)이 같은 자리를 가리키게 한다.
+  const talk = script ? parseTranscript(script) : null;
   if (evalText) {
     try {
       const redFlagQs = script ? await redFlagQuestions(r.topic) : [];
       if (token !== detailToken) return;
-      card = recordCardHtml({ r, evalText, talk: script ? parseTranscript(script) : null, redFlagQs });
+      card = recordCardHtml({ r, evalText, talk, redFlagQs });
     } catch (err) {
       console.warn("기록 카드 그리기 실패 — 원문으로 보여 줍니다", err);
     }
@@ -1115,9 +1118,15 @@ async function openDetail(r) {
       ? renderMarkdown(tabulateEvaluation(evalText))
       : '<p class="muted">(채점 결과 원문이 저장되지 않은 기록입니다)</p>';
 
-  $("paneScript").textContent = script
-    ? script + (body.transcriptTruncated ? "\n\n— 앞부분이 길어 잘렸습니다 —" : "")
-    : "(문진 전사가 저장되지 않은 기록입니다)";
+  const lines = talk ? talkHtml(talk) : "";
+  if (lines) {
+    $("paneScript").innerHTML = lines;
+    if (body.transcriptTruncated) $("paneScript").append("\n— 앞부분이 길어 잘렸습니다 —");
+  } else {
+    $("paneScript").textContent = script
+      ? script + (body.transcriptTruncated ? "\n\n— 앞부분이 길어 잘렸습니다 —" : "")
+      : "(문진 전사가 저장되지 않은 기록입니다)";
+  }
 }
 
 // 내 메모 저장 — 규칙은 본인 기록의 myMemo 한 칸만 고치게 연다(firestore.rules).
@@ -1127,6 +1136,13 @@ bindMemo($("detailMemo"), (id, text) => updateDoc(doc(db, "records", id), { myMe
 
 // 기록 카드의 "전체 / 놓친 항목만" — 결과 창(interview.js)과 같은 동작.
 $("paneEval").addEventListener("click", (e) => {
+  // "내가 한 말" 인용 — 문진 전사 탭으로 넘겨 그 줄을 보여 준다.
+  const q = e.target.closest("[data-turn]");
+  if (q) {
+    document.querySelector('.dtab[data-pane="script"]')?.click();
+    showTurn($("paneScript"), q.dataset.turn);
+    return;
+  }
   const btn = e.target.closest("[data-score-filter]");
   if (!btn) return;
   const card = btn.closest(".iv-eval-card");
