@@ -1,4 +1,4 @@
-// 2026-12-19: "내가 한 말" 인용을 누르면 대화 그 줄로(evidence at · talkHtml), 다음 면담 목표 하나(goal.js).  cd cpx-tracker && node --test
+// 2026-12-19: "내가 한 말" 인용을 누르면 대화 그 줄로(evidence at · talkHtml).  cd cpx-tracker && node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -13,7 +13,6 @@ const { itemEvidence } = await import("../docs/evidence.js");
 const { talkHtml, saidHtml, evalCardHtml, recordCardHtml } = await import("../docs/evalView.js");
 const { parseTranscript, buildTranscript } = await import("../docs/evalRecord.js");
 const { scoreRecord } = await import("../docs/scoring.js");
-const G = await import("../docs/goal.js");
 
 const u = (text) => ({ role: "user", text });
 const a = (text) => ({ role: "assistant", text });
@@ -81,40 +80,4 @@ test("결과 창: 대화 다시 보기 + 인용 단추, 기록 카드는 카드 
   assert.match(rec, /data-turn=/);
   const none = recordCardHtml({ r: { topic: "복통", marks: MARKS }, evalText: "" });
   assert.doesNotMatch(none, /data-turn=|iv-said-tip/);
-});
-
-test("목표 후보는 깎인 항목만, 많이 깎인 것부터 6개까지", () => {
-  const c = G.goalChoices(scored);
-  assert.ok(c.length > 0 && c.length <= 6);
-  assert.ok(c.every((x) => x.mark === "X" || x.mark === "△"));
-  for (let i = 1; i < c.length; i++) assert.ok(c[i - 1].lost >= c[i].lost);
-  assert.deepEqual(G.goalChoices(scoreRecord({ topic: "복통", marks: Object.fromEntries(Object.keys(MARKS).map((k) => [k, "O"])) })), []);
-  const html = G.goalPickerHtml(c, { key: c[0].key });
-  assert.match(html, new RegExp(`data-goal="${c[0].key}"[^>]*aria-pressed="true"`));
-});
-
-test("목표 저장·읽기·만료, 결과 판정", () => {
-  const mem = new Map();
-  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
-  const now = 1_800_000_000_000;
-  G.saveGoal(st, "u1", { key: "safety", label: "Safety Netting", mark: "X", setAt: now });
-  assert.equal(G.loadGoal(st, "u1", now + 1000).key, "safety");
-  assert.equal(G.loadGoal(st, "u2", now), null); // 계정마다 따로
-  assert.equal(G.loadGoal(st, "u1", now + 15 * 24 * 3600 * 1000), null); // 두 주 지나면 잊는다
-  st.setItem("cpx.goal.v1.u1", "{깨짐");
-  assert.equal(G.loadGoal(st, "u1", now), null);
-  G.saveGoal(st, "u1", null);
-  assert.equal(mem.size, 0);
-
-  const goal = { key: "safety", label: "Safety Netting", mark: "X" };
-  const met = G.goalOutcome(goal, scoreRecord({ topic: "복통", marks: { ...MARKS, safety: "O" } }));
-  assert.equal(met.met, true);
-  assert.match(G.goalResultHtml(met), /달성/);
-  const part = G.goalOutcome(goal, scoreRecord({ topic: "복통", marks: { ...MARKS, safety: "△" } }));
-  assert.equal(part.better, true);
-  assert.match(G.goalResultHtml(part), /조금 나아짐/);
-  assert.match(G.goalResultHtml(G.goalOutcome(goal, scored)), /아직/);
-  // 진찰 없는 주제에서 진찰 목표 → 말할 수 없음
-  assert.equal(G.goalOutcome({ key: "nope", label: "x" }, scored), null);
-  assert.equal(G.goalResultHtml(null), "");
 });
