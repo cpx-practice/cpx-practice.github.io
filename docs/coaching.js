@@ -63,8 +63,8 @@ const norm = (t) => String(t || "").replace(/[\s.,!?~…·"'“”‘’()]/g, "
 function cueQuote(rows, talk) {
   const r = (rows || []).find((x) => x.label === "놓친 단서");
   if (!r || !Array.isArray(talk) || !talk.length) return null;
-  for (const m of r.text.matchAll(/["“]([^"“”]{4,}?)["”]/g)) {
-    const q = norm(m[1]);
+  for (const m of r.text.matchAll(/["“]([^"“”]{4,}?)["”]|[‘「]([^‘’「」]{4,}?)[’」]|(?<![가-힣A-Za-z])'([^'\n]{4,}?)'/g)) {
+    const q = norm(m[1] || m[2] || m[3]);
     if (q.length < 4) continue;
     const turn = talk.findIndex((h) => h.role !== "user" && norm(h.text).includes(q));
     if (turn >= 0) return { turn, quote: m[0], row: r };
