@@ -27,7 +27,7 @@ import { isFriendRecord, scoreRecord, auditMarks, PAREN_EXAM, reconcileNarrative
 import { EXAM_SETS } from "./examSets.js";
 import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
-import { goalChoices, loadGoal, saveGoal, goalOutcome, goalResultHtml, goalPickerHtml, goalBannerText } from "./goal.js";
+import { goalChoices, loadGoal, saveGoal, goalOutcome, goalResultHtml, goalCarryHtml, goalPickerHtml, goalBannerText } from "./goal.js";
 import { showTurn } from "./talkJump.js";
 import { interviewHint, hintText } from "./hint.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
@@ -819,13 +819,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null, talk = null, study = null } = {}) {
     let nextHtml;
     // 이번 면담의 목표 결과 — 보여 준 뒤 저장본을 지운다(그사이 다른 기기·창에서 새로 고른 목표는 남긴다).
-    const outcome = goalOutcome(activeGoal, scored);
-    if (activeGoal) {
-      const uid = auth.currentUser?.uid;
-      if (myGoal()?.setAt === activeGoal.setAt) saveGoal(localStorage, uid, null);
-      activeGoal = null;
-    }
+    // 이번 주제에서 잴 수 없던 목표는 지우지 않고 다음 면담으로 넘긴다.
     const badNews = String(topic || record.topic || "").trim() === "나쁜 소식 전하기";
+    const outcome = goalOutcome(activeGoal, scored, { badNews });
+    const carried = activeGoal && !outcome ? activeGoal : null;
+    if (activeGoal && outcome && myGoal()?.setAt === activeGoal.setAt) saveGoal(localStorage, auth.currentUser?.uid, null);
+    activeGoal = null;
     const hintLine = hintsUsed ? `<p class="hint iv-hint-used">이번 면담에서 힌트를 ${hintsUsed}번 봤습니다. 다음엔 힌트 없이 해 보세요.</p>` : "";
     if (mock && !mock.finished) {
       mock.results.push({ topic: topic || "무작위", total: typeof record.total === "number" ? record.total : null, marks: cleanMarks(record.marks) });
@@ -849,7 +848,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       talkInCard: true,
       study,
       patient: doorNow,
-      goalHtml: goalResultHtml(outcome) + hintLine,
+      goalHtml: (outcome ? goalResultHtml(outcome) : goalCarryHtml(carried)) + hintLine,
       // 다음 목표 고르기 — 모의고사 중에는 다음 문제가 정해져 있어 묻지 않는다.
       pickHtml: mock ? "" : goalPickerHtml(goalChoices(scored, { badNews }), myGoal()),
     });
@@ -1564,8 +1563,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       badNews: topic === "나쁜 소식 전하기",
       noPE: !!topic && hasNoPhysicalExam(topic),
       topic,
+      vitals: doorNow && doorNow.vitals,
+      age: doorNow && doorNow.age,
     });
     hintsUsed += 1;
+    saveResume();
     addBubble("__note", hintText(h));
   });
   // 평가는 면담을 끝낸다 — 폰에서는 바로 옆 진찰 버튼을 누르려다 잘못 누르기 쉬워 한 번 묻는다(2026-12-08 UX 평가).
@@ -1735,6 +1737,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           timerMin: Number(timerSelect?.value || 0),
           startedAt: ivStartedAt,
           walkedOut,
+          hints: hintsUsed,
           history,
         })
       : null;
@@ -1809,7 +1812,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     chatTitle.innerHTML = "면담 중" + (s.exam ? ` <span class="iv-mode-chip">시험 모드</span>` : "");
     showDoor(s.door);
     activeGoal = myGoal();
-    hintsUsed = 0;
+    hintsUsed = Number(s.hints) || 0;
     syncHintButton();
     addTopicBar();
     for (const h of history) {

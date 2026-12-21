@@ -1,7 +1,7 @@
 // 연습 모드 "힌트" — 지금까지의 대화를 채점 규칙(scoring.js CHECKS)과 같은 표현 기준으로 보고, 아직 다루지 않은 "영역"만 알려 준다.
 // 무엇을 물을지(구체적 질문)나 진단은 말하지 않는다 — 막혔을 때 면담 순서를 되찾게 하는 정도. AI 를 부르지 않는다.
 // 시험 모드·모의고사에서는 단추를 숨긴다(interview.js). 화면을 모르는 순수 함수라 노드에서 검증한다(test/hint1219.test.mjs).
-import { CHECKS, CUE, PAREN_EXAM, acuteOnset, redFlagHits } from "./scoring.js";
+import { CHECKS, CUE, PAREN_EXAM, abnormalVitals, acuteOnset, redFlagHits } from "./scoring.js";
 
 const MAX_ITEMS = 3;
 const QUESTION = /\?|요\s*$|까\s*$|세요|나요|어요|에요/;
@@ -19,10 +19,11 @@ export const NO_SYSTEMIC = new Set([
   "성장 지연", "발달 지연", "나쁜 소식 전하기", "의식장애",
 ]);
 const PLAN = /(검사|치료|처방|입원|약을|약\s*드|수술|의뢰|진단(은|이|으로)|가능성|의심|생각됩니다|보입니다)/;
+const FEASIBLE = "검사·치료를 지금 받을 수 있는지 확인";
 
 /**
  * history: [{role, text}] — 지금까지의 대화. opts.redFlagQs: 이 주제의 위험 신호 질문, opts.badNews: 나쁜 소식 전하기,
- * opts.noPE: 진찰이 없는 주제, opts.topic: 주제 이름(전신 증상 예외 주제를 가릴 때만 쓴다 — 화면에는 내지 않는다). 돌려주는 값: { items: [아직 안 다룬 영역…] (최대 3개), done: 더 짚을 것이 없으면 true }.
+ * opts.noPE: 진찰이 없는 주제, opts.vitals·opts.age: 지시문의 활력징후와 나이(벗어난 값을 안 다뤘는지 볼 때), opts.topic: 주제 이름(전신 증상 예외 주제를 가릴 때만 쓴다 — 화면에는 내지 않는다). 돌려주는 값: { items: [아직 안 다룬 영역…] (최대 3개), done: 더 짚을 것이 없으면 true }.
  */
 export function interviewHint(history, opts = {}) {
   const turns = (Array.isArray(history) ? history : []).filter((h) => h.role === "user").map((h) => String(h.text || ""));
@@ -69,6 +70,7 @@ export function interviewHint(history, opts = {}) {
     add(!opts.noPE, "필요한 진찰로 넘어가기(진찰 단추)");
     if (opts.noPE) {
       add(!has(PLAN), "추정 진단과 검사·치료 계획 설명");
+      add(has(PLAN) && !has(CHECKS.feasible), FEASIBLE);
       add(!has(CHECKS.safety), "악화 시 대처·다시 올 때 안내");
       add(!has(CHECKS.closing), "마무리 인사");
     }
@@ -79,6 +81,9 @@ export function interviewHint(history, opts = {}) {
   add(!acts.length, "진찰 동의 구하고 필요한 진찰 하기");
   add(acts.length > 0 && !has(CHECKS.peSummary, after), "진찰 결과 알려 주기");
   add(!has(PLAN, after), "추정 진단과 검사·치료 계획 설명");
+  // 채점(auditMarks)은 이 둘도 본다 — 힌트가 "다 다뤘습니다"라고 한 면담이 활력징후·Safety Netting 에서 깎였다(2026-12-22).
+  add(has(PLAN, after) && !has(CHECKS.feasible, after), FEASIBLE);
+  add(abnormalVitals(opts.vitals, opts.age).some(([, re]) => !has(re)), "지시문 활력징후 다시 보고 짚어 주기");
   add(!has(CHECKS.safety, after), "악화 시 대처·다시 올 때 안내");
   add(!has(/(궁금|질문|여쭤보실)/, after), "궁금한 점 있는지 묻기");
   add(!has(CHECKS.closing, after), "마무리 인사");
