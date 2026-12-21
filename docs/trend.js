@@ -1,7 +1,7 @@
 // 분석 탭 "항목별 추이" — 채점표 항목마다 최근 n회와 그 전 n회의 득점률(O 1 · △ 0.5 · X 0, 해당없음은 뺌)을 견준다.
 // 홈의 "자주 깎이는 항목"(scoring.js weakItems)은 지금 약한 것 하나만 보여 줘서 나아지고 있는지 알 수 없었다.
 // 화면을 모르는 순수 함수라 노드에서 검증한다(test/trend1219.test.mjs).
-import { SECTIONS } from "./scoring.js";
+import { SECTIONS, BAD_NEWS, BAD_NEWS_LABELS } from "./scoring.js";
 import { escapeHtml } from "./markdown.js";
 
 const RATIO = { O: 1, "△": 0.5, X: 0 };
@@ -17,7 +17,8 @@ export function itemTrend(rows, { n = 5 } = {}) {
   const recentRows = withMarks.slice(0, n);
   const prevRows = withMarks.slice(n, n * 2);
   const rate = (list, k) => {
-    const v = list.map((r) => RATIO[r.marks[k]]).filter((x) => x !== undefined);
+    // 나쁜 소식 전하기는 공통 칸 넷(hpi·redflag·pmh·safety)이 SPIKES 항목이라 같은 이름의 병력 칸과 섞지 않는다.
+    const v = list.filter((r) => !(BAD_NEWS_LABELS[k] && String(r.topic || "").trim() === BAD_NEWS)).map((r) => RATIO[r.marks[k]]).filter((x) => x !== undefined);
     return v.length >= 2 ? { r: v.reduce((s, x) => s + x, 0) / v.length, n: v.length } : { r: null, n: v.length };
   };
   const out = [];

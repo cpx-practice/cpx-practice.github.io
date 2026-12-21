@@ -46,9 +46,15 @@ export function saveGoal(storage, uid, goal) {
   }
 }
 
-/** 면담이 끝난 뒤 목표 항목이 어떻게 됐나. 그 항목이 이번 채점표에 없거나 해당없음이면 null(달성 여부를 말할 수 없다). */
-export function goalOutcome(goal, scored) {
+/**
+ * 면담이 끝난 뒤 목표 항목이 어떻게 됐나. 그 항목이 이번 채점표에 없거나 해당없음이면 null(달성 여부를 말할 수 없다).
+ * 나쁜 소식 전하기는 공통 칸 넷을 SPIKES 항목으로 채점한다 — "과거력" 목표를 그 면담의 같은 칸(시나리오별 핵심 내용)으로
+ * 재면 묻지도 않은 과거력이 "달성"으로 나왔다(2026-12-22). 뜻이 다른 칸이면 null. badNews 는 이번 면담이 나쁜 소식인지.
+ */
+export function goalOutcome(goal, scored, { badNews = false } = {}) {
   if (!goal || !scored) return null;
+  const spikes = BAD_NEWS_LABELS[goal.key];
+  if (spikes && (goal.label === spikes) !== !!badNews) return null;
   const row = (scored.rows || []).find((r) => !r.subtotal && r.key === goal.key);
   if (!row || row.mark === "N") return null;
   return { label: goal.label, from: goal.mark || "", to: row.mark, met: row.mark === "O", better: row.mark === "△" && goal.mark === "X" };
@@ -61,6 +67,11 @@ export function goalResultHtml(o) {
   const word = o.met ? "달성" : o.better ? "조금 나아짐" : "아직";
   const move = o.from ? `${esc(o.from)} → ${esc(o.to)}` : esc(o.to);
   return `<div class="iv-goal-result ${cls}"><b>이번 목표</b> ${esc(o.label)} · ${move} <span class="iv-goal-word">${word}</span></div>`;
+}
+
+/** 이번 면담에서 잴 수 없던 목표(진찰 없는 주제의 진찰 항목 등) — 말없이 지우지 않고 다음 면담으로 넘긴다고 알린다. */
+export function goalCarryHtml(goal) {
+  return goal ? `<div class="iv-goal-result"><b>이번 목표</b> ${esc(goal.label)} · 이번 주제에서는 채점하지 않는 항목이라 다음 면담으로 넘깁니다</div>` : "";
 }
 
 /** 결과 창 "다음 면담 목표" 고르는 칩. current 는 지금 저장된 목표(같은 칩이 눌린 채로 보인다). */

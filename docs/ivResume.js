@@ -27,6 +27,7 @@ export function buildResumeState(s, now = Date.now()) {
     timerMin: Number(s.timerMin) || 0,
     startedAt: Number(s.startedAt) || now,
     walkedOut: !!s.walkedOut,
+    hints: Number(s.hints) || 0, // 힌트 본 횟수 — 새로고침하면 0 으로 돌아가 결과 창의 "힌트 n번"이 사라졌다(2026-12-22)
     history,
     savedAt: now,
   };
