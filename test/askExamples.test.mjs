@@ -99,7 +99,7 @@ test("나쁜 소식 전하기는 SPIKES 칸의 말로", () => {
   const out = askExamples({ study: load(BAD_NEWS), topic: BAD_NEWS, marks: ALL_X });
   assert.deepEqual(Object.keys(out).sort(), ["hpi", "ice", "pmh", "redflag", "safety"]);
   assert.match(out.ice[0].q, /검사에 대해 어떻게 들으셨/);
-  const said = (t) => (askExamples({ study: load(BAD_NEWS), topic: BAD_NEWS, marks: { redflag: "X" }, history: talk(t) }).redflag || []).map((x) => x.q).join(" ");
+  const said = (t) => (askExamples({ study: load(BAD_NEWS), topic: BAD_NEWS, marks: { hpi: "X" }, history: talk(t) }).hpi || []).map((x) => x.q).join(" ");
   assert.match(said("안녕하세요"), /확인되었습니다/);
   assert.doesNotMatch(said("조직검사에서 위암으로 확인되었습니다."), /확인되었습니다/); // 이미 전한 소식은 다시 권하지 않는다
 });
