@@ -2268,6 +2268,15 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-item-said q + q { margin-left: 4px; }
 .iv-said-short { display: block; margin-top: 1px; font-size: 0.72rem; color: var(--muted); }
 .iv-said-label { display: inline-block; margin-right: 2px; padding: 0 5px; border-radius: 4px; font-size: 0.7rem; color: var(--muted); background: var(--inset); }
+/* 놓친 항목 아래 예시 질문(askExamples.js) — 접어 두고, 누르면 질문과 묻는 이유. */
+.iv-ask { margin-top: 4px; font-size: 0.8rem; line-height: 1.5; }
+.iv-ask > summary { width: fit-content; padding: 5px 0; cursor: pointer; font-weight: 600; color: var(--accent); }
+.iv-ask ul { margin: 2px 0 6px; padding: 8px 10px; list-style: none; border-radius: 8px; background: var(--inset); }
+.iv-ask li + li { margin-top: 8px; }
+.iv-ask q { quotes: "“" "”"; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.iv-ask b { font-weight: 600; }
+.iv-ask-why, .iv-ask-crit { display: block; font-size: 0.75rem; color: var(--muted); word-break: keep-all; overflow-wrap: anywhere; }
+.iv-ask-crit { color: var(--text); font-size: inherit; }
 .iv-time { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .iv-time-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; font-size: 0.86rem; }
 .iv-time-head .hint { font-size: 0.75rem; }

@@ -15,6 +15,7 @@
 | 말로 면담 | 면담 화면 | 🎤 음성 입력, 환자 목소리 읽어 주기, 말로만 면담(자동 보내기·다시 듣기). 모두 브라우저 안에서 처리 (`docs/voice.js`, `docs/neuralVoice.js`) |
 | 항목별 채점·대화 확인 보정 | 평가 창 | 병력 60·진찰 20·관계 20. AI 마크를 대화와 맞춰 다시 계산 (`docs/scoring.js`, 워커에 사본) |
 | 임상추론 코칭 | 평가 창 | 감별진단·검사·처치·설명 세 칸 조언, 점수와 무관 (`docs/coaching.js`) |
+| 놓친 항목 예시 질문 | 평가 창·기록 상세·친구 연습 | X·△ 항목 아래에 아직 묻지 않은 질문과 이유를 접어서 표시. 공부 자료의 면담 순서에서 고르고 AI 는 안 씀 (`docs/askExamples.js`) |
 | 놓친 항목 카드 | 공부 탭·평가 창·홈 | X·△ 받은 항목을 간격 반복 카드로 복습. 진도는 브라우저 localStorage (`docs/flashcards.js`) |
 | 공부 가이드 | 공부 탭 | 주제별 감별표·채점표 항목·진찰 방법 카드, 나쁜 소식 전하기 SPIKES 가이드 (`docs/study/`, 워커 카드에서 자동 생성) |
 | 친구 연습 | 홈·면담 시작 화면 | AI 없이 사람이 환자·채점자. 학생 기기는 방 코드로 `door.html` 의 지시문만 봄 (`docs/friend.js`) |
@@ -263,6 +264,7 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 | `docs/interview.js` | 면담 화면(시작 설정·대화·진찰·평가 요청). 지시문은 `doorView.js`, 결과 창은 `evalView.js` |
 | `docs/scoring.js` | 채점 규칙 원본(대화 확인 보정). 워커 `src/shared/scoring.js` 는 이 파일의 사본 |
 | `docs/coaching.js` | 평가문의 "임상추론 코칭" 세 칸을 찾아 그리기 |
+| `docs/askExamples.js` | 놓친 항목 아래 "이렇게 물어보세요" — 공부 자료에서 아직 안 물은 질문 고르기 |
 | `docs/study.js`, `docs/flashcards.js` | 공부 탭과 놓친 항목 카드(간격 반복, 진도는 localStorage) |
 | `docs/voice.js`, `docs/neuralVoice.js` | 음성 입력·환자 목소리·말로만 면담 (Web Speech API, WebGPU 기기는 고품질 목소리) |
 | `docs/chime.js` | 시간 제한 2분 전·끝 알림 소리 |

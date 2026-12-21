@@ -59,7 +59,7 @@ import { renderAnalytics } from "./analytics.js";
 import { isFriendRecord } from "./scoring.js";
 import { initAdminUsage } from "./adminUsage.js";
 import { listUserRecords, buildBackup, backupFileName, purgeRecords } from "./adminRecords.js";
-import { initInterviewTab, redFlagQuestions } from "./interview.js";
+import { initInterviewTab, redFlagQuestions, studyDoc } from "./interview.js";
 import { recordCardHtml, talkHtml } from "./evalView.js";
 import { showTurn } from "./talkJump.js";
 import { splitCoaching, missedCueTurn } from "./coaching.js";
@@ -237,6 +237,7 @@ const friendTab = initFriendTab({
   endpoint: INTERVIEW_ENDPOINT,
   getRecords: () => currentRows,
   canStudy: () => true,
+  getStudy: studyDoc,
   onStudy(topicName, section) {
     activateView("study");
     studyTab.open(topicName, section);
@@ -1107,8 +1108,9 @@ async function openDetail(r) {
   if (evalText) {
     try {
       const redFlagQs = script ? await redFlagQuestions(r.topic) : [];
+      const study = r.marks ? await studyDoc(r.topic) : null;
       if (token !== detailToken) return;
-      card = recordCardHtml({ r, evalText, talk, redFlagQs });
+      card = recordCardHtml({ r, evalText, talk, redFlagQs, study });
     } catch (err) {
       console.warn("기록 카드 그리기 실패 — 원문으로 보여 줍니다", err);
     }
