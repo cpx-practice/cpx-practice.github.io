@@ -237,8 +237,8 @@ function dropLeadLines(md, prefixes) {
  * 항목 줄을 못 읽었거나 점수 표가 없으면(예전 형식) 채점문을 그대로 보여 준다.
  */
 // talk 이 있으면 인용 단추가 대화로 이어진다. talkInCard 면 카드 맨 아래에 접힌 "대화 다시 보기"를 그리고(결과 창), 아니면
-// 부르는 쪽이 따로 그린 전사(기록 상세의 문진 전사 탭)로 간다. goalHtml 은 "이번 목표" 결과 줄(goal.js), pickHtml 은 다음 목표 고르는 칸.
-export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy, timing = null, evidence = null, talk = null, talkInCard = false, goalHtml = "", pickHtml = "" }) {
+// 부르는 쪽이 따로 그린 전사(기록 상세의 문진 전사 탭)로 간다. hintHtml 은 힌트를 본 횟수 한 줄(interview.js).
+export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy, timing = null, evidence = null, talk = null, talkInCard = false, hintHtml = "" }) {
   const total = typeof record.total === "number" ? `${record.total} / 100` : "";
   const items = scored ? parseEvalItems(mdText) : [];
   // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
@@ -263,8 +263,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${fatalText ? `<div class="iv-eval-fatal">${FATAL_PREFIX} ${esc(fatalText)}</div>` : ""}
         ${missedText ? `<div class="iv-eval-missed">${bad ? "빠지거나 어긋난 필수 내용:" : MISSED_PREFIX} ${esc(missedText)}</div>` : ""}
         ${topic ? `<div class="iv-eval-topic">케이스: ${esc(topic)}</div>` : ""}
-        ${goalHtml}
-        ${pickHtml}
+        ${hintHtml}
         ${nextHtml}
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}
