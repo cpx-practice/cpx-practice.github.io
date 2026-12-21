@@ -8,6 +8,7 @@ import { phaseParts, fmtDuration, stripTimingLine, parseTimingLine } from "./tim
 import { itemEvidence } from "./evidence.js";
 import { splitCoaching, coachingHtml, missedCueTurn } from "./coaching.js";
 import { transcriptReply } from "./evalRecord.js";
+import { askExamples, askHtml } from "./askExamples.js";
 
 export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 
@@ -18,8 +19,9 @@ export const MARK_CLASS = { O: "mk-o", "△": "mk-p", X: "mk-x", N: "mk-n" };
 // 나쁜 소식 전하기인지 — 결과 창·기록 상세에서 칸 이름·복습 링크·문구를 SPIKES 쪽으로 바꾼다.
 const isBadNewsTopic = (topic) => String(topic || "").trim() === BAD_NEWS || matchTopic(topic)?.name === BAD_NEWS;
 
+// asks(askExamples.js)가 있으면 X·△ 줄 맨 아래에 그 칸의 예시 질문을 접어서 붙인다.
 // jump 이 참이면 "내가 한 말" 인용이 단추가 되어 누르면 대화의 그 줄로 간다(evidence 의 at, talkHtml 의 data-line).
-export function scoreTableHtml(scored, items = [], evidence = null, { badNews = false, jump = false } = {}) {
+export function scoreTableHtml(scored, items = [], evidence = null, { badNews = false, jump = false, asks = null } = {}) {
   if (!scored) return "";
   let section = "";
   const body = scored.rows
@@ -33,7 +35,7 @@ export function scoreTableHtml(scored, items = [], evidence = null, { badNews = 
       const ok = r.mark === "O" || r.mark === "N";
       return (
         head +
-        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${whyHtml(why)}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark, jump)}</td>` +
+        `<tr class="item${ok ? " full" : ""}"><td><div class="iv-item-name">${esc(label)}</div>${whyHtml(why)}${saidHtml(evidence && r.key ? evidence[r.key] : null, r.mark, jump)}${ok || !asks ? "" : askHtml(asks[r.key], r.key)}</td>` +
         `<td class="mk ${MARK_CLASS[r.mark] || ""}">${esc(r.mark === "N" ? "해당없음" : r.mark)}</td><td>${r.got} / ${r.pts}</td></tr>`
       );
     })
@@ -237,8 +239,8 @@ function dropLeadLines(md, prefixes) {
  * 항목 줄을 못 읽었거나 점수 표가 없으면(예전 형식) 채점문을 그대로 보여 준다.
  */
 // talk 이 있으면 인용 단추가 대화로 이어진다. talkInCard 면 카드 맨 아래에 접힌 "대화 다시 보기"를 그리고(결과 창), 아니면
-// 부르는 쪽이 따로 그린 전사(기록 상세의 문진 전사 탭)로 간다. goalHtml 은 "이번 목표" 결과 줄(goal.js), pickHtml 은 다음 목표 고르는 칸.
-export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy, timing = null, evidence = null, talk = null, talkInCard = false, goalHtml = "", pickHtml = "" }) {
+// 부르는 쪽이 따로 그린 전사(기록 상세의 문진 전사 탭)로 간다. study 는 이 주제의 공부 자료, patient 는 지시문의 나이·성별(놓친 항목 예시 질문용). goalHtml 은 "이번 목표" 결과 줄(goal.js), pickHtml 은 다음 목표 고르는 칸.
+export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records, canStudy, timing = null, evidence = null, talk = null, talkInCard = false, goalHtml = "", pickHtml = "", study = null, patient = null }) {
   const total = typeof record.total === "number" ? `${record.total} / 100` : "";
   const items = scored ? parseEvalItems(mdText) : [];
   // 채점문 앞의 "걸린 시간:" 줄은 기록 탭용이다 — 결과 창에서는 막대(timingHtml)로 따로 그린다.
@@ -254,6 +256,8 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
   // 모델이 채점문에 남기는 처리 메모("진찰 없이 평가가 들어왔으므로 II 항목은 모두 N으로 처리함")는 학생에게 뜻이 없다 — 걷는다.
   const narrative = dropMetaNotes(items.length >= 2 ? stripEvalItems(coach.rest) : coach.rest);
   const lines = talk ? talkHtml(talk, { flagTurn: missedCueTurn(coach.rows, talk) }) : "";
+  // 놓친 항목 아래 "이렇게 물어보세요" — 공부 자료(study)를 못 불러왔으면 없이 그린다.
+  const asks = scored && study ? askExamples({ study, topic: topic || record.topic, marks: marksOf(scored), history: talk, patient, evalText: mdText }) : null;
   return `
       <div class="iv-eval-card">
         <div class="iv-eval-head">
@@ -269,7 +273,7 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
         ${compareHtml(record, topic, records)}
         ${timingHtml(timing)}
         ${lines && evidence ? `<p class="hint iv-said-tip">따옴표 안의 말을 누르면 대화에서 그 줄을 보여 줍니다.</p>` : ""}
-        ${scoreTableHtml(scored, items, evidence, { badNews: bad, jump: !!lines })}
+        ${scoreTableHtml(scored, items, evidence, { badNews: bad, jump: !!lines, asks })}
         ${coachingHtml(coach.rows, { talk: lines ? talk : null })}
         ${reviewHtml(scored, topic, canStudy)}
         <div class="iv-eval-body md">${renderMarkdown(narrative)}</div>
@@ -277,12 +281,14 @@ export function evalCardHtml({ record, mdText, topic, scored, nextHtml, records,
       </div>`;
 }
 
+const marksOf = (scored) => Object.fromEntries(scored.rows.filter((r) => r.key).map((r) => [r.key, r.mark]));
+
 /**
  * 기록 탭에서 다시 연 기록 — 결과 창과 같은 카드(점수표·놓친 항목만·걸린 시간·내가 한 말)로 그린다.
  * r 은 records 문서(marks·totalScore·grade·topic), evalText·talk 은 recordDetails 의 채점 원문과 전사를 되살린 대화.
  * marks 가 없는 옛 기록이면 null — 부르는 쪽이 예전처럼 채점 원문을 보여 준다.
  */
-export function recordCardHtml({ r, evalText, talk = null, redFlagQs = [] }) {
+export function recordCardHtml({ r, evalText, talk = null, redFlagQs = [], study = null }) {
   if (!r || !r.marks) return null;
   const scored = scoreRecord({ topic: r.topic, marks: r.marks });
   if (!scored) return null;
@@ -299,5 +305,6 @@ export function recordCardHtml({ r, evalText, talk = null, redFlagQs = [] }) {
     timing: parseTimingLine(evalText),
     evidence,
     talk: talk && talk.length ? talk : null, // 인용 단추는 문진 전사 탭(app.js 가 talkHtml 로 그림)으로 간다
+    study,
   });
 }

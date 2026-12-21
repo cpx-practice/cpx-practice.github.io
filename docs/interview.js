@@ -102,24 +102,29 @@ export { transcriptReply } from "./evalRecord.js";
 
 // 주제 카드들의 Red flag 질문 — 채점 확인(auditMarks)이 학생이 이 주제의 위험 신호를 하나라도 물었는지 볼 때 쓴다.
 // 공부 자료(study/*.json)에 카드에서 뽑은 질문이 있다. 못 불러오면 그 확인만 건너뛴다.
-const redFlagCache = new Map();
 export async function redFlagQuestions(topic) {
+  const d = await studyDoc(topic);
+  return ((d && d.scenarios) || []).flatMap((s) => (s.flags || []).map((f) => f.q)).filter(Boolean);
+}
+
+// 주제 하나의 공부 자료. 채점 확인과 결과 창의 예시 질문(askExamples.js)이 같이 쓴다. 없는 주제이거나 못 불러오면 null.
+// 실패는 기억하지 않는다 — 잠깐 끊긴 뒤 다음 기록을 열 때 다시 받아 온다.
+const studyCache = new Map();
+export async function studyDoc(topic) {
   const name = String(topic || "").trim();
-  if (!name) return [];
-  if (redFlagCache.has(name)) return redFlagCache.get(name);
-  let qs = [];
+  if (!name) return null;
+  if (studyCache.has(name)) return studyCache.get(name);
+  let d = null;
   try {
     const idx = await (await fetch("study/index.json")).json();
     const t = (idx.topics || []).find((x) => x.name === name);
-    if (t) {
-      const d = await (await fetch(`study/${t.key}.json`)).json();
-      qs = (d.scenarios || []).flatMap((s) => (s.flags || []).map((f) => f.q)).filter(Boolean);
-    }
+    if (t) d = await (await fetch(`study/${t.key}.json`)).json();
   } catch (err) {
-    console.warn("위험 신호 질문 목록을 불러오지 못함", err);
+    console.warn("공부 자료를 불러오지 못함", err);
+    return null;
   }
-  redFlagCache.set(name, qs);
-  return qs;
+  studyCache.set(name, d);
+  return d;
 }
 
 export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getFeatures, onMockLeave }) {
@@ -811,7 +816,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     onStudy(topic, b.dataset.study || "");
   });
 
-  function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null, talk = null } = {}) {
+  function showEvalResult(record, mdText, topic, scored, { timing = null, evidence = null, talk = null, study = null } = {}) {
     let nextHtml;
     // 이번 면담의 목표 결과 — 보여 준 뒤 저장본을 지운다(그사이 다른 기기·창에서 새로 고른 목표는 남긴다).
     const outcome = goalOutcome(activeGoal, scored);
@@ -842,6 +847,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       evidence,
       talk,
       talkInCard: true,
+      study,
+      patient: doorNow,
       goalHtml: goalResultHtml(outcome) + hintLine,
       // 다음 목표 고르기 — 모의고사 중에는 다음 문제가 정해져 있어 묻지 않는다.
       pickHtml: mock ? "" : goalPickerHtml(goalChoices(scored, { badNews }), myGoal()),
@@ -1510,7 +1517,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         // 이 주제의 필수 검사 가운데 빠지거나 어긋난 것 — 모델이 Safety 근거를 "필수/학생" 형식으로 잘 쓰지 않아 기록 칸에서 따로 보여 준다.
         const missed = missedRequired(record);
         if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
-        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence, talk });
+        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence, talk, study: await studyDoc(record.topic || topicLabel) });
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
         const savedId = await saveRecord(record, shown);
         activateMemoBox($("ivResultBody"), savedId);

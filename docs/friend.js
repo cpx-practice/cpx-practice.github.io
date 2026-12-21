@@ -21,7 +21,7 @@ const SAVE_KEY = "cpx-friend-session";
 const TIMER_KEY = "cpx-friend-timer";
 const KEEP_MS = 3 * 3600 * 1000;
 
-export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStudy }) {
+export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStudy, getStudy }) {
   const setup = $("frSetup");
   const sessionEl = $("frSession");
   const resultEl = $("frResult");
@@ -149,6 +149,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
   const badNews = () => s && s.topic === "나쁜 소식 전하기";
 
   function openSession() {
+    getStudy?.(s.topic); // 결과의 "이렇게 물어보세요"에 쓸 공부 자료 — 미리 받아 두면 끝낼 때 기다리지 않는다
     $("frTitle").textContent = `친구 연습 · ${s.topic}`;
     const link = s.code ? doorLink(location.origin, s.code) : "";
     $("frCodeBox").innerHTML = s.code
@@ -304,6 +305,10 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
       seconds,
     });
     const topic = s.topic;
+    const patient = s.door;
+    s = null; // 공부 자료를 기다리는 사이 두 번 눌러 기록이 두 개 남지 않게 먼저 비운다
+    persist();
+    const study = getStudy ? await getStudy(topic) : null;
     const records = getRecords ? getRecords().filter(isFriendRecord) : null; // 저장 전 목록 — 지난번 친구 연습과 비교(AI 채점과는 견주지 않는다)
     $("frResultBody").innerHTML =
       evalCardHtml({
@@ -315,14 +320,14 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
         records,
         canStudy: canStudy ? canStudy() : true,
         timing: null,
+        study, // 말한 내용이 없어(관찰자 채점) X 인 칸에만 예시가 붙는다
+        patient,
       }) +
       `<div class="iv-next">` +
       `<button type="button" class="btn small primary" data-fr-again="${esc(topic)}">같은 주제로 다시</button>` +
       `<button type="button" class="btn small" data-fr-again="">새 케이스</button></div>`;
     show("result");
     window.scrollTo(0, 0);
-    s = null;
-    persist();
     await saveRecord(record, evalText, topic);
   });
 
