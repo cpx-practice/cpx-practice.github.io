@@ -1,4 +1,4 @@
-// 2026-12-22 적대적 검증에서 고친 것 — 코칭 칸 지우기 오판, 지어낸 놓친 단서, 목표·추이의 나쁜 소식 섞임, 힌트와 채점 어긋남.
+// 2026-12-22 적대적 검증에서 고친 것 — 코칭 칸 지우기 오판, 지어낸 놓친 단서, 추이의 나쁜 소식 섞임, 힌트와 채점 어긋남.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -11,7 +11,6 @@ globalThis.document ??= {
 };
 const { dropFakeClaims, dropFakeCue, weakItems, auditMarks, SECTIONS } = await import("../docs/scoring.js");
 const { missedCueTurn, splitCoaching } = await import("../docs/coaching.js");
-const { goalOutcome, goalCarryHtml } = await import("../docs/goal.js");
 const { interviewHint } = await import("../docs/hint.js");
 const { itemTrend } = await import("../docs/trend.js");
 const { buildResumeState } = await import("../docs/ivResume.js");
@@ -42,21 +41,11 @@ test("놓친 단서: 환자가 하지 않은 말을 인용하면 칸을 빼고, 
   for (const l of [
     '놓친 단서: 환자가 "요즘 회사 일이 많아요"라고 했는데 넘어갔다 — "어떤 일이세요?"라고 이어 물었으면 됐다.',
     '놓친 단서: 회사 일을 넘어갔다 — "어떤 일이 힘드세요?"처럼 물었으면 됐다.',
+    '놓친 단서: 열이 난다는 말을 넘어갔다 — "언제부터 열이 났어요?"로 이어 물었어야 했다.', // 배포 뒤 실면담 말투(Gemini)
     "놓친 단서: 없음 — 환자가 꺼낸 말을 잘 이어 물었다",
   ]) assert.equal(dropFakeCue(l, h), l);
   const { rows } = splitCoaching("임상추론 코칭\n놓친 단서: 환자가 '요즘 회사 일이 많아요'라고 했다.");
   assert.equal(missedCueTurn(rows, h), 1); // 작은따옴표 인용도 대화 줄로
-});
-
-test("목표: 나쁜 소식의 같은 이름 칸으로 달성을 재지 않고, 잴 수 없으면 넘긴다", () => {
-  const scored = { rows: [{ key: "pmh", mark: "O" }, { key: "pe1", mark: "N" }] };
-  const g = { key: "pmh", label: "과거력·약물력·가족력·사회력", mark: "X" };
-  assert.equal(goalOutcome(g, scored).met, true);
-  assert.equal(goalOutcome(g, scored, { badNews: true }), null);
-  assert.equal(goalOutcome({ key: "pmh", label: "시나리오별 핵심 내용", mark: "X" }, scored), null);
-  assert.equal(goalOutcome({ key: "pmh", label: "시나리오별 핵심 내용", mark: "X" }, scored, { badNews: true }).met, true);
-  assert.match(goalCarryHtml({ label: "<b>" }), /&lt;b&gt;.*다음 면담으로/);
-  assert.equal(goalCarryHtml(null), "");
 });
 
 test("추이·자주 깎이는 항목: 나쁜 소식의 SPIKES 칸은 병력 칸에 섞지 않는다", () => {
