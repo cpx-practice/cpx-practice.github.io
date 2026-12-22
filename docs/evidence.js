@@ -4,7 +4,7 @@
 // scoring.js auditMarks 가 점수를 낮출 때 쓰는 것과 같은 표현 기준(CHECKS)으로 찾는다. 점수는 바꾸지 않고 보여 주기만 한다.
 // 표현으로 가려낼 수 없는 항목(라포·질문 순서·공감·언어사용)은 붙이지 않는다.
 // 주호소&현병력은 질문이 많아 한두 개로는 근거가 되지 않으므로, 진찰 전 질문 수만 적는다.
-import { CHECKS, CUE, PAREN_EXAM, redFlagHits } from "./scoring.js";
+import { CHECKS, CUE, PAREN_EXAM, isExamStart, redFlagHits } from "./scoring.js";
 
 const MAX_QUOTES = 2;
 const MAX_LEN = 70;
@@ -52,7 +52,7 @@ export function itemEvidence(history, opts = {}) {
   // 괄호 안(진찰 동작 지문)은 말이 아니라서 문진 항목 근거에서는 뺀다.
   const plain = (t) => t.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
   const said = turns.map((x, i) => ({ i, h: x.h, raw: x.text, t: plain(x.text) })).filter((x) => !CUE.test(x.raw) && x.t);
-  const peStart = turns.findIndex((x) => /^\s*진찰\s*$/.test(x.text) || PAREN_EXAM.test(x.text));
+  const peStart = turns.findIndex((x) => isExamStart(x.text));
   let lastAct = -1;
   turns.forEach((x, i) => {
     const t = x.text;

@@ -9,9 +9,8 @@
 //   신체진찰: 진찰 시작 ~ 마지막 진찰 동작까지 (진찰 동작 = 진찰 말에 환자 쪽이 괄호 소견으로 답한 마디)
 //   마무리:   마지막 진찰 동작 다음 말 ~ "평가"
 // 진찰을 하지 않은 면담은 병력청취와 마무리를 가르지 않고 "문진·마무리" 하나로 센다.
-import { CHECKS, CUE, PAREN_EXAM } from "./scoring.js";
+import { CHECKS, CUE, PAREN_EXAM, isExamStart } from "./scoring.js";
 
-const PE_CUE = /^\s*진찰\s*$/;
 const EVAL_CUE = /^\s*평가\s*$/;
 // 답 가운데 괄호로만 된 줄 — 진찰 소견(서술자). evalRecord.js transcriptReply 와 같은 기준.
 const FINDING_LINE = /^\s*[(（][^()（）]*[)）]\s*$/m;
@@ -35,7 +34,7 @@ export function phaseTimes(history, startedAt, endAt) {
   });
   if (!turns.length) return null;
 
-  const peStart = turns.findIndex((t) => PE_CUE.test(t.text) || PAREN_EXAM.test(t.text));
+  const peStart = turns.findIndex((t) => isExamStart(t.text));
   let lastAct = -1;
   if (peStart >= 0) {
     turns.forEach((t, i) => {
