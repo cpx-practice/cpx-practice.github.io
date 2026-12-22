@@ -1,7 +1,7 @@
 // 2026-12-23 밤 실제 AI 면담에서 찾은 것 — "진찰" 단추 없이 바로 진찰한 면담, 흔한 말투 2차, 근거 줄이 묻지 않은 것을 물었다고 적은 일.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, auditMarks, dropFakeAsked, isBareExam, isExamStart, reconcileNarrative } from "../docs/scoring.js";
+import { CHECKS, auditMarks, dropFakeAsked, isBareExam, isExamStart, dropFakeClaims, dropFakeQuotes, reconcileNarrative } from "../docs/scoring.js";
 
 const SAID = {
   selfIntro: [
@@ -110,6 +110,7 @@ const SAID = {
     "제가 잘 이해했는지 확인할게요",
   ],
   peSummary: [
+    "종아리가 단단하고 두꺼운데 힘은 약하고, 일어날 때 손으로 무릎을 짚고 일어나네요",
     "폐 윗부분에서 소리가 좀 거칠게 들리고 목에 작은 멍울이 만져지네요",
     "기침하실 때 소변이 조금 새는 게 보였고 질 앞쪽 벽이 살짝 내려와 있었어요",
     "왼쪽 손목이 뻑뻑하고 움직임이 느려져 있어요",
@@ -153,6 +154,7 @@ const SAID = {
     "불편하시면 말씀하세요",
   ],
   feasible: [
+    "니코틴 패치랑 껌을 같이 쓰는 방법이 있어요. 해보실 수 있겠어요?",
     "꼬인 게 맞으면 오늘 수술해야 해요. 지금 금식해 주실 수 있죠?",
     "입원하셔서 보는 게 좋겠는데 어떠세요?",
     "이렇게 해도 될까요?",
@@ -363,6 +365,19 @@ test("손으로 한 진찰은 문진으로 세지 않고, 안 물었다고 쓴 �
 test("악화 시 안내에 나온 말은 물은 것으로 세지 않는다", () => {
   const talk = [...HIST, ...ask("정신이 멍해지시면 바로 말씀해 주세요.", "네.")];
   assert.match(dropFakeAsked("- Red Flag/감별진단: O (흉통, 의식 변화 질문함)", talk), /대화에 없어 뺌: 의식 변화/);
+});
+
+test("괄호로 든 예를 학생이 말했으면 칭찬을 지우지 않는다", () => {
+  const talk = ask("술자리는 당분간 피하시고, 피우고 싶을 때는 물을 드셔 보세요.");
+  const l = "처치·설명: 금연일 설정, 방아쇠 요인(술자리·스트레스) 대처법을 잘 설명함.";
+  assert.equal(dropFakeClaims(`임상추론 코칭\n${l}`, talk), `임상추론 코칭\n${l}`);
+});
+
+test("지어낸 인용을 뺀 자리에 조사만 남지 않는다", () => {
+  assert.equal(
+    dropFakeQuotes('1. 도입 (O): "저는 의사 고은서입니다"와 생년월일 확인, 개방형 질문 사용', ask("의대생 고은서입니다. 성함이랑 나이 알려주세요.")),
+    "1. 도입 (O): 생년월일 확인, 개방형 질문 사용 (인용한 말이 대화에 없어 뺌)"
+  );
 });
 
 test("결과 창 채점문에도 적용된다", () => {
