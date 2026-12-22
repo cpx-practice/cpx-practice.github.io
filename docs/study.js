@@ -417,7 +417,7 @@ function printDoc(name, html) {
 }
 
 // flashCloud — { load(uid) → Promise<cards|null>, save(uid, cards) → Promise } (app.js, Firestore flashState/{uid}).
-export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid, flashCloud } = {}) {
+export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid, flashCloud, onNavigate } = {}) {
   const select = $("stTopic");
   const body = $("stBody");
   const startBtn = $("stStart");
@@ -425,6 +425,28 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   let indexReady = null; // 목록은 한 번만 받는다. 결과 창에서 바로 열 때도 목록이 다 찬 뒤에 고르도록 promise 를 나눠 쓴다.
   let current = null;
   let topics = []; // study/index.json 의 주제 목록
+  // 지금 화면을 히스토리에 남긴다(app.js) — { topic } · { exams } · { flash } · null(목록). 뒤로 가기는 restore 가 되살린다.
+  const nav = (st, opts) => onNavigate && onNavigate(st, opts);
+  // 목록에서 보던 자리와 검색어 — 주제를 보고 돌아오면 그대로 이어서 고르게.
+  let listView = { y: 0, q: "" };
+  let examsOpen = false; // 진찰 방법 모음을 보는 중
+  const listShown = () => !!body.querySelector("[data-tg-search]");
+  function rememberList() {
+    if (listShown()) listView = { y: window.scrollY, q: body.querySelector("[data-tg-search]").value };
+  }
+  async function backToList() {
+    flash = null;
+    examsOpen = false;
+    select.value = "";
+    await show("");
+    if (!listShown()) return;
+    if (listView.q) {
+      const input = body.querySelector("[data-tg-search]");
+      input.value = listView.q;
+      filterList(input);
+    }
+    window.scrollTo({ top: listView.y, behavior: "instant" });
+  }
   let setFilter = null; // 시험 대비 세트로 좁혀 보는 중이면 세트 이름("icm")
   // 주제 자료는 한 번 받으면 이 페이지에서는 다시 받지 않는다. 예전에는 열 때마다 서버에 다시 물어
   // (cache: no-cache) 0.2~0.5초, 휴대폰 회선에서는 몇 초씩 "불러오는 중…"이 떠 있었다 (2026-11-24).
@@ -464,9 +486,11 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   }
   async function showExams() {
     current = null;
+    examsOpen = true;
     $("stTopicWrap")?.classList.add("hidden");
     startBtn?.classList.add("hidden");
     const exams = await getExams();
+    if (!examsOpen) return; // 그새 다른 화면을 열었다
     body.innerHTML =
       `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
       `<h3>진찰 방법 모음</h3><p class="hint">여러 주제에서 함께 쓰는 진찰의 순서와 말할 문장입니다. 기본 임상술기 지침을 바탕으로 정리했습니다.</p>` +
@@ -535,6 +559,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     // 다른 기기에서 넘긴 카드가 또 나오지 않게, 1분 넘게 지났으면 계정 사본을 다시 받는다(느리면 2.5초만 기다린다).
     await Promise.race([pullFlash(60 * 1000), new Promise((r) => setTimeout(r, 2500))]);
     current = null;
+    examsOpen = false;
     select.value = "";
     $("stTopicWrap")?.classList.add("hidden");
     startBtn?.classList.add("hidden");
@@ -682,13 +707,14 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
 
   async function show(key) {
     current = null;
+    examsOpen = false;
     // 주제 선택칸(stTopic)은 지금 연 주제를 기억하는 데만 쓰고 화면에는 내지 않는다 — "← 주제 목록" 버튼과
     // 같은 일을 하는 칸이 둘이라 헷갈렸다(2026-12-01). 주제 이름은 아래 제목으로 보인다.
     $("stTopicWrap")?.classList.add("hidden");
     startBtn?.classList.add("hidden");
     if (!key) {
       await loadIndex();
-      if (select.value || flash) return; // 그새 주제를 골랐거나 복습 카드를 열었다
+      if (select.value || flash || examsOpen) return; // 그새 주제를 골랐거나 복습 카드·진찰 모음을 열었다
       const set = setFilter && EXAM_SETS[setFilter];
       const shown = set ? set.topics.map((n) => topics.find((t) => t.name === n)).filter(Boolean) : topics;
       body.innerHTML = topics.length
@@ -780,9 +806,22 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     if (card) getTopic(card.dataset.key).catch(() => {});
   };
   // 주제 목록 검색: 이름(별칭 포함)에 검색어가 들어간 카드만 남기고, 카드가 하나도 없는 계통 묶음은 숨긴다.
-  body.addEventListener("input", (e) => {
-    if (!e.target.matches || !e.target.matches("[data-tg-search]")) return;
-    const q = normalizeTopic(e.target.value);
+  // 목록만 다시 그린다 — 치던 검색어와 커서는 그대로.
+  async function redrawList() {
+    const old = body.querySelector("[data-tg-search]");
+    const q = old?.value || "";
+    const focused = !!old && document.activeElement === old;
+    await show("");
+    const input = body.querySelector("[data-tg-search]");
+    if (!input) return;
+    if (q) {
+      input.value = q;
+      filterList(input);
+    }
+    if (focused) input.focus({ preventScroll: true });
+  }
+  function filterList(input) {
+    const q = normalizeTopic(input.value);
     let shown = 0;
     body.querySelectorAll(".tg-group").forEach((g) => {
       let n = 0;
@@ -795,6 +834,9 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
       shown += n;
     });
     body.querySelector(".tg-search-empty")?.classList.toggle("hidden", shown > 0);
+  }
+  body.addEventListener("input", (e) => {
+    if (e.target.matches && e.target.matches("[data-tg-search]")) filterList(e.target);
   });
   body.addEventListener("keydown", (e) => {
     if (flash && (e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".fc-card[data-fc-flip]")) {
@@ -811,6 +853,8 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     // 주제 카드 → 그 주제 열기, "← 주제 목록" → 카드 화면으로
     const card = e.target.closest(".tg-card");
     if (card) {
+      rememberList();
+      nav({ topic: card.dataset.key, fromList: true });
       select.value = card.dataset.key;
       show(card.dataset.key);
       window.scrollTo({ top: 0 });
@@ -841,6 +885,8 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     const fileBtn = e.target.closest("[data-file]");
     if (fileBtn) saveFile(fileBtn);
     if (e.target.closest("[data-exams]")) {
+      rememberList();
+      nav({ exams: true, fromList: true });
       showExams();
       window.scrollTo({ top: 0 });
     }
@@ -848,7 +894,13 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
       setFilter = null;
       show("");
     }
-    if (e.target.closest("[data-flash]")) startFlash(false);
+    if (e.target.closest("[data-flash]")) {
+      if (!flash) {
+        rememberList();
+        nav({ flash: true, fromList: true });
+      }
+      startFlash(false);
+    }
     if (e.target.closest("[data-flash-all]")) startFlash(true);
     if (flash && e.target.closest("[data-fc-flip]")) {
       flash.flipped = true;
@@ -859,12 +911,17 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     if (flash && e.target.closest("[data-fc-study]")) {
       const card = flash.queue[flash.i];
       flash = null;
+      nav(null); // openTopic 이 주제를 적어 넣는다
       openTopic(card.topic, card.key);
     }
     if (e.target.closest("#stBack")) {
-      flash = null;
-      select.value = "";
-      show("");
+      // 목록에서 들어왔으면 뒤로 가기와 같다(app.js popstate → restore). 다른 화면에서 바로 왔으면 이 자리를 목록으로 바꾼다.
+      if (onNavigate && history.state?.study?.fromList) history.back();
+      else {
+        nav(null, { replace: true });
+        listView = { y: 0, q: "" };
+        backToList();
+      }
     }
   });
   startBtn?.addEventListener("click", () => {
@@ -875,6 +932,9 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     // 홈의 시험 대비 칸 — 세트 주제만 모아 보여 준다. "전체 주제 보기"를 누를 때까지 주제 목록이 세트로 좁혀진다.
     async openSet(name) {
       setFilter = EXAM_SETS[name] ? name : null;
+      flash = null; // 복습 카드를 보던 중이면 접는다 — 예전에는 카드가 그대로 남아 세트가 안 열렸다
+      examsOpen = false;
+      listView = { y: 0, q: "" };
       await loadIndex();
       select.value = "";
       await show("");
@@ -882,11 +942,36 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     // 탭을 열 때 부른다 — 목록은 처음 한 번만 받는다.
     refresh() {
       loadIndex();
-      if (!select.value) show("");
+      if (!select.value && !flash && !examsOpen && !listShown()) show("");
+      else if (listShown()) redrawList();
+    },
+    // 홈의 "주제 보기·주제 목록" — 보던 주제나 카드가 있어도 목록을 연다.
+    openList() {
+      setFilter = null;
+      listView = { y: 0, q: "" };
+      return backToList();
+    },
+    // 뒤로·앞으로 가기, 새로고침 — 히스토리에 남긴 화면을 다시 연다.
+    async restore(st) {
+      if (st?.topic) {
+        flash = null;
+        await loadIndex();
+        if (![...select.options].some((o) => o.value === st.topic)) return backToList();
+        if (select.value === st.topic && current) return;
+        select.value = st.topic;
+        await show(st.topic);
+        window.scrollTo({ top: 0, behavior: "instant" });
+      } else if (st?.exams) {
+        flash = null;
+        select.value = "";
+        await showExams();
+      } else if (st?.flash) {
+        if (!flash) await startFlash(false);
+      } else if (!listShown()) await backToList();
     },
     // 기록이 바뀌면(처음 불러올 때 포함) 주제 카드의 연습 횟수·점수를 다시 그린다. 주제를 열어 둔 중이면 건드리지 않는다.
     recordsChanged() {
-      if (!select.value && topics.length) show("");
+      if (topics.length && listShown()) redrawList(); // 진찰 모음·복습 카드를 보는 중이면 건드리지 않는다
     },
     // 면담 결과 창의 "복습" 링크가 부른다 — 주제 이름(카드의 topic)으로 주제를 고르고, 가이드의 해당 부분으로 내려간다.
     // section: 채점 항목 쪽 이름(hpi·redflag·pmh) 또는 가이드 부분 이름(summary·compare·pitfalls).
@@ -895,6 +980,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     // 놓친 항목 복습 카드 — 결과 창 "복습하기"와 홈의 "카드로 복습"이 부른다.
     openFlash() {
       loadIndex();
+      nav({ flash: true }, { replace: true });
       startFlash(false);
     },
   };
@@ -904,6 +990,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     await loadIndex();
     const opt = [...select.options].find((o) => o.dataset.name === topicName);
     if (!opt) return;
+    nav({ topic: opt.value }, { replace: true });
     select.value = opt.value;
     await show(opt.value);
     const target = (SECTION_TARGETS[section] || [`st-${section}`]).map((id) => $(id)).find(Boolean);

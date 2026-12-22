@@ -71,7 +71,7 @@
   padding: 22px 0;
   background: transparent;
 }
-[data-skin="a"] .subnav + div .panel:first-child,
+[data-skin="a"] #viewHome .home-hero,
 [data-skin="a"] .rec-switch + .panel { border-top: none; }
 [data-skin="a"] .panel h2,
 [data-skin="a"] .home-card h3 {
@@ -83,6 +83,9 @@
   margin-bottom: 10px;
 }
 [data-skin="a"] .hint { font-size: 0.8rem; }
+
+/* 공부 주제 이름은 그 화면의 제목이라 구획 이름(작은 회색)보다 크게 보인다 — 위 .panel h2 에 덮여 본문 소제목보다 작았다(2026-12-23 점검). */
+[data-skin="a"] .panel h2.st-title { font-size: 1.35rem; text-transform: none; letter-spacing: -0.02em; color: var(--text); margin-bottom: 2px; }
 
 /* 버튼: 각진 모서리, 검은 기본 버튼 */
 [data-skin="a"] .btn { border-radius: var(--radius); }

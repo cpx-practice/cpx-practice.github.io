@@ -1617,7 +1617,7 @@ td.note { max-width: 380px; line-height: 1.5; }
   flex-direction: column;
   gap: 10px;
 }
-body:has(#ivChatPanel:not(.hidden)) { overflow: hidden; }
+body:has(#viewInterview:not(.hidden) #ivChatPanel:not(.hidden)) { overflow: hidden; }
 #ivChatPanel > * { width: 100%; max-width: 860px; margin-left: auto; margin-right: auto; }
 #ivChatPanel .panel-header { margin-top: 0; margin-bottom: 0; flex: none; align-items: center; flex-direction: row; }
 #ivChatPanel .iv-chat { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 0; background: var(--panel); }
@@ -2579,3 +2579,36 @@ body.game-mode .topbar nav.game-nav { display: flex; align-items: stretch; gap: 
 .iv-coach-row.cue .iv-coach-label { color: var(--grade-1); }
 .iv-flag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; color: var(--grade-1); background: color-mix(in srgb, var(--grade-1) 12%, transparent); }
 .iv-talk-line.flag { border-left: 3px solid var(--grade-1); }
+
+/* ---------- 2026-12-23 화면 점검 ---------- */
+/* 폭 360px 아래 폰: 창 제목이 단추에 눌려 세로로 쪼개지거나 겹쳤다 — 단추 줄을 제목 아래로 내린다. */
+@media (max-width: 360px) {
+  .modal-head { flex-wrap: wrap; gap: 8px; }
+  .modal-head h3 { flex: 1 1 100%; }
+}
+/* 가로로 든 폰: 지시문이 펼쳐진 채로는 대화 칸이 한 줄만 남았다. 접고(interview.js), 위아래 여백도 줄인다. */
+@media (max-height: 480px) and (max-width: 999px) {
+  #ivChatPanel { padding-top: 6px; padding-bottom: 6px; gap: 6px; }
+  #ivChatPanel .iv-door > summary { padding: 4px 12px; flex-wrap: nowrap; }
+  #ivChatPanel .iv-door-vit { order: 0; flex-basis: auto; white-space: nowrap; }
+  #ivChatPanel #ivStatus:empty { display: none; }
+}
+/* 태블릿·PC 기록 표: 날짜가 "2026-12-" / "07 07:01"로 끊겼다. 날짜와 시각 사이에서만 줄을 바꾼다. */
+#recordTable td .rec-when { white-space: nowrap; }
+/* "목록 | 분석"이 위 탭 밑줄에 붙어 있었다. */
+.rec-switch { margin-top: 12px; }
+/* 막대 길이를 서로 견주는 표라 오른쪽 값 칸 너비를 맞춘다 — 값 글자 수에 따라 막대 자체의 길이가 달라졌다. */
+.sbar { grid-template-columns: 132px 1fr 7.6em; }
+.sbar-val { text-align: right; }
+/* 점수 추이 색 설명은 한 묶음으로 줄을 바꾼다. */
+.spark-keys { display: inline-block; }
+.spark-keys .spark-li:first-child .spark-key { margin-left: 0; }
+@media (max-width: 640px) {
+  .sbar { grid-template-columns: 104px 1fr 7.6em; }
+  .it-row { grid-template-columns: 1fr 6.8em; }
+  .it-row .it-val { text-align: right; }
+  .it-row .it-move { text-align: right; }
+  /* 채점표: O·X 칸과 점수 칸이 넓어 근거 글이 폭의 절반만 썼다. */
+  .iv-score td:nth-child(2) { width: 2.6em; }
+  .iv-score td:nth-child(3) { width: 4.4em; padding-left: 0; }
+}

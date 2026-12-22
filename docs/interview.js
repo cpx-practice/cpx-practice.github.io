@@ -585,7 +585,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     doorBox.classList.toggle("hidden", !body);
   }
   function foldDoorOnSmallScreen() {
-    if (doorBox.open && !doorBox.classList.contains("hidden") && window.matchMedia?.("(max-width: 640px)").matches) doorBox.open = false;
+    if (doorBox.open && !doorBox.classList.contains("hidden") && window.matchMedia?.("(max-width: 640px), (max-height: 480px) and (max-width: 999px)").matches) doorBox.open = false;
   }
 
   function addTopicBar() {
@@ -1350,6 +1350,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       history = [];
       ivStartedAt = Date.now();
       sessionId = crypto.randomUUID();
+      sending = false; // 앞 면담의 답을 기다리던 중에 나왔어도 새 면담은 바로 보낼 수 있게
+      hideTyping();
       ivInput.value = ""; // 이전 면담의 남은 글자가 첫 메시지에 섞이지 않게
       setWalkedOut(false);
       chatLog.innerHTML = "";
@@ -1404,6 +1406,10 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       addBubble("__note", '환자가 진료실을 나갔습니다. "평가"를 눌러 결과를 확인해주세요.');
       return;
     }
+    // 답을 기다리는 사이 나가서 새 면담을 시작하면, 늦게 온 답이 새 면담 대화에 섞이거나(환자 답·채점 결과 모두)
+    // 보내기 단추가 잠긴 채 남았다(2026-12-23 점검). 보낼 때의 면담(sessionId)이 아직 그대로일 때만 화면을 건드린다.
+    const run = sessionId;
+    const stale = () => sessionId !== run || !systemPrompt;
     sending = true;
     $("btnIvSend").disabled = true;
     voice.stop(); // 읽던 환자 답·듣던 마이크를 멈춘다
@@ -1418,6 +1424,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       // 모델이 학생 신호어("평가"/"진찰")를 환자 답 끝에 스스로 붙이는 경우가 있어 지운다.
       const clean = (r) => r.replace(/(\n\s*(평가|진찰)\s*)+$/, "").trim();
       let reply = clean(await callAI());
+      if (stale()) return;
       // 학생이 "평가"를 치지 않았는데 모델이 요약·마무리 인사를 보고 혼자 채점을 시작하는 일이
       // 있었다 (Gemma 4). 채점은 "평가" 입력에만 허용한다 — 한 번은 요청에만 안내를 덧붙여
       // 다시 받고(대화 기록엔 남기지 않음), 그래도 채점이면 채점 블록을 버린다.
@@ -1431,6 +1438,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         } finally {
           last.text = original;
         }
+        if (stale()) return;
         // 두 번째도 채점이면 본문 전체가 채점표라 환자 말로 보여줄 수 없다 — 중립 지문으로 대신한다.
         if (looksLikeEvaluation(reply)) reply = "(환자가 고개를 끄덕입니다.)";
       }
@@ -1491,12 +1499,14 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         // 이 주제의 필수 검사 가운데 빠지거나 어긋난 것 — 모델이 Safety 근거를 "필수/학생" 형식으로 잘 쓰지 않아 기록 칸에서 따로 보여 준다.
         const missed = missedRequired(record);
         if (missed) shown = `빠지거나 어긋난 필수 검사: ${missed}\n\n${shown}`;
-        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence, talk, study: await studyDoc(record.topic || topicLabel) });
+        const study = await studyDoc(record.topic || topicLabel);
+        if (stale()) return;
+        showEvalResult(record, shown, record.topic || topicLabel, scored, { timing, evidence, talk, study });
         addBubble("__note", "채점이 끝났습니다. 결과는 별도 창에서 볼 수 있고, 위의 \"결과 보기\"로 다시 열 수 있습니다.");
-        const savedId = await saveRecord(record, shown);
-        activateMemoBox($("ivResultBody"), savedId);
-        addBubble("__note", "채점 결과가 \"기록\" 탭에 저장되었습니다.");
-        systemPrompt = null; // 이 면담은 끝 — 새로 시작해야 다음 메시지가 된다
+        // 이 면담은 끝 — 새로 시작해야 다음 메시지가 된다. 저장을 기다리지 않고 바로 끝낸다. 예전에는 저장이 느리면 그동안
+        // "저장되지 않습니다" 확인창이 뜨고, 다음 문제로 넘어가도 보내기가 잠겨 있었다(2026-12-23 점검).
+        systemPrompt = null;
+        saveEvaluated(record, shown, run);
       } else if (WALKOUT_REPLY.test(shown.trim())) {
         addBubble("__walkout", shown.trim().replace(/^\(|\)$/g, ""));
         setWalkedOut(true);
@@ -1506,6 +1516,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         voice.speak(shown).then(() => voice.listenIfHandsFree());
       }
     } catch (err) {
+      if (stale()) return;
       hideTyping();
       ivStatus.textContent = "";
       console.warn("면담 응답 실패", { status: err.status, timeout: !!err.timeout, body: String(err.bodyText || "").slice(0, 300) });
@@ -1519,9 +1530,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         addBubble("__note", friendlyApiError(err));
       }
     } finally {
-      sending = false;
-      $("btnIvSend").disabled = walkedOut;
-      saveResume(); // 평가가 끝났으면(systemPrompt 비움) 저장본을 지운다
+      if (sessionId === run) {
+        sending = false;
+        $("btnIvSend").disabled = walkedOut;
+        saveResume(); // 평가가 끝났으면(systemPrompt 비움) 저장본을 지운다
+      }
     }
   }
 
@@ -1586,9 +1599,34 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // ---------------- 기록 저장 ----------------
 
+  // 채점 결과 저장 — 화면은 기다리지 않는다. 끝나면 그 면담이 아직 떠 있을 때만 메모 칸을 열고 알린다.
+  async function saveEvaluated(record, evalText, run) {
+    let savedId = null;
+    let failed = false;
+    try {
+      savedId = await saveRecord(record, evalText);
+    } catch (err) {
+      failed = true;
+      console.warn("기록 저장 실패", err?.code || err?.message);
+    }
+    if (sessionId !== run || !evalDone) return;
+    if (failed) {
+      const msg = "채점은 끝났지만 기록에 저장하지 못했습니다. 면담을 나가면 다시 볼 수 없으니 필요한 내용은 따로 적어 두세요.";
+      const state = $("ivResultBody").querySelector("[data-memo-status]");
+      if (state) state.textContent = msg;
+      addBubble("__note", msg);
+      return;
+    }
+    activateMemoBox($("ivResultBody"), savedId);
+    addBubble("__note", "채점 결과가 \"기록\" 탭에 저장되었습니다.");
+  }
+
   async function saveRecord(record, evalText) {
     const user = auth.currentUser;
     if (!user) return;
+    // 기다리는 사이 새 면담이 시작될 수 있으니 이 면담의 값을 먼저 잡아 둔다.
+    const script = buildTranscript(history);
+    const meta = { topicLabel, sessionId, aiModel: `${currentProvider()}/${lastModelUsed || getModel()}` };
 
     let consent = false;
     try {
@@ -1598,7 +1636,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       /* 못 읽으면 보수적으로 저장 안 함 */
     }
 
-    const script = buildTranscript(history);
     const docId = doc(collection(db, "records")).id;
     const { detail, rec } = buildRecordDocs({
       uid: user.uid,
@@ -1606,9 +1643,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       evalText,
       script,
       consent,
-      topicLabel,
-      sessionId,
-      aiModel: `${currentProvider()}/${lastModelUsed || getModel()}`,
+      ...meta,
       createdAt: serverTimestamp(),
       chunk: chunkText,
     });
@@ -1775,6 +1810,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     history = s.history.map((h) => ({ ...h }));
     ivStartedAt = Number(s.startedAt) || Date.now();
     sessionId = s.sessionId || crypto.randomUUID();
+    sending = false;
     evalDone = false;
     lastReplySig = null;
     lastServerAudit = null;
@@ -1825,6 +1861,21 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   });
 
   return {
+    /**
+     * 브라우저 뒤로 가기 — 면담 화면은 전체를 덮어서, 예전에는 뒤로 가면 면담이 말없이 사라져 보였다(2026-12-23 점검).
+     * 떠 있는 창이 있으면 그것만 닫고, 진행 중이면 "나가기"와 같이 묻는다. 화면에 남으면 true.
+     */
+    handleBack() {
+      if (chatPanel.classList.contains("hidden")) return false;
+      if (!evalBackdrop.classList.contains("hidden")) closeEvalAsk();
+      else if (!reportBackdrop.classList.contains("hidden")) closeReport();
+      else if (!resultBackdrop.classList.contains("hidden")) closeResult();
+      else {
+        $("btnEndInterview").click();
+        return !chatPanel.classList.contains("hidden");
+      }
+      return true;
+    },
     setFeatures() {
       /* 모의고사는 홈 화면에서 시작한다 (home.js) — 면담 탭에는 따로 보일 것이 없다 */
     },
