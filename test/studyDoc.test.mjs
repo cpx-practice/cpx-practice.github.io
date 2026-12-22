@@ -35,20 +35,24 @@ function unzip(bytes) {
   return out;
 }
 
-test("55개 주제 모두: 질문·비교표·검사와 치료·단서·채점표가 문서에 빠짐없이 들어간다", () => {
+test("55개 주제 모두: 질문·비교표·진찰·검사와 치료·놓치기 쉬운 것이 문서에 빠짐없이 들어간다", () => {
+  const common = /^(도입|ICE \(환자의 생각·걱정·기대\)|요약·마무리)$/;
   for (const d of topics) {
-    const text = plain(blocksToHtml(topicBlocks(d, exams)));
+    const blocks = topicBlocks(d, exams);
+    const text = plain(blocksToHtml(blocks));
     const g = d.guide || {};
     const want = [
-      ...(g.script || []).flatMap((c) => c.qs.flatMap((q) => [q.hint, ...(q.ext || [])])),
+      ...(g.script || []).filter((c) => !common.test(c.title)).flatMap((c) => [c.title, ...c.qs.flatMap((q) => [q.q, q.hint?.replace(/\.$/, ""), ...(q.ext || [])])]),
       ...(g.compare?.rows || []).flatMap((r) => [r.dx, ...r.cells]),
+      ...(g.exam || []).flatMap((r) => [r.name, r.how, ...r.finds]),
       ...(g.plan || []).flatMap((r) => [r.dx, r.tests, r.tx]),
       ...(g.pitfalls || []),
-      ...d.scenarios.flatMap((s) => [s.dx, s.opening, ...s.positive, ...s.flags.map((f) => f.a), ...s.pe.map((x) => x.text)]),
-      ...(d.exams || []).map((k) => exams.find((e) => e.key === k).name),
+      ...(g.exam ? [] : d.exams || []).map((k) => exams.find((e) => e.key === k).name),
     ].filter(Boolean);
     for (const w of want) assert.ok(text.includes(w), `${d.key}: ${w}`);
-    assert.doesNotMatch(text, /undefined|\[object|\{\{/, d.key);
+    // 검사·치료는 표(plan)나 채점표에서 온다. 채점 배점은 파일에 남기지 않는다.
+    assert.ok(blocks.some((b) => b.t === "h" && /^(검사|계획)/.test(b.text)), `${d.key}: 검사·치료`);
+    assert.doesNotMatch(text, /undefined|\[object|\{\{|\(\d+점\)/, d.key);
   }
 });
 
@@ -60,7 +64,7 @@ test("Word 파일: zip 이 온전하고 태그 짝이 맞으며 글자가 그대
       const open = (doc.match(new RegExp(`<${tag}(?: [^>]*[^/])?>`, "g")) || []).length;
       assert.equal(open, doc.split(`</${tag}>`).length - 1, `${d.key} ${tag}`);
     }
-    assert.ok(doc.includes(d.scenarios[0].dx.replace(/&/g, "&amp;")), d.key);
+    assert.ok(doc.includes(d.guide.compare.rows[0].dx.replace(/&/g, "&amp;")), d.key);
   }
 });
 
@@ -69,18 +73,27 @@ test("Word 파일: XML 에 못 들어가는 글자는 빼고 꺾쇠·앤드는 �
   assert.ok(files["word/document.xml"].includes("a&lt;b&gt; &amp; &quot;c&quot;"));
 });
 
-test("여러 주제 묶음: 주제마다 새 쪽에서 시작하고, 겹치는 진찰 카드는 끝에 한 번만", () => {
+test("여러 주제 묶음: 주제마다 새 쪽에서 시작하고, 진찰은 끝에 모으지 않고 주제마다 들어간다", () => {
   const list = EXAM_SETS.icm.topics.map((n) => topics.find((d) => d.name === n));
   assert.ok(list.every(Boolean));
   const blocks = setBlocks("ICM 대비 10개 주제", list, exams);
-  assert.equal(blocks.filter((b) => b.t === "h" && b.page).length, list.length + 1);
-  const abdomen = exams.find((e) => e.key === "abdomen").name;
-  assert.equal(blocks.filter((b) => b.t === "h" && b.text === abdomen).length, 1);
+  const heads = blocks.filter((b) => b.t === "h");
+  assert.deepEqual(heads.filter((b) => b.l === 1 && b.page).map((b) => b.text), list.map((d) => d.name));
+  assert.equal(heads.filter((b) => b.text === "진찰").length, list.length);
+  assert.ok(!heads.some((b) => /모음/.test(b.text)));
 });
 
-test("ICM 대비 주제는 모두 진단별 검사·치료 표가 있고 카드 진단을 빠뜨리지 않는다", () => {
+test("표가 쪽 사이에서 잘리지 않는다: keep 표는 마지막 줄만 빼고 다음 줄에 붙는다", () => {
+  const doc = unzip(blocksToDocx([{ t: "table", keep: true, head: ["가", "나"], widths: [50, 50], rows: [["1", "2"], ["3", "4"]] }]))["word/document.xml"];
+  const rows = doc.split("<w:tr>").slice(1);
+  assert.deepEqual(rows.map((r) => r.includes("<w:keepNext/>")), [true, true, false]);
+  assert.ok(rows.every((r) => r.includes("<w:cantSplit/>")));
+});
+
+test("ICM 대비 주제는 모두 진찰 표와 진단별 검사·치료 표가 있고 카드 진단을 빠뜨리지 않는다", () => {
   for (const n of EXAM_SETS.icm.topics) {
     const d = topics.find((x) => x.name === n);
+    assert.ok(d.guide.exam.length >= 5 && d.guide.exam.every((r) => r.name && r.how && r.finds.length), n);
     assert.deepEqual(d.guide.plan.map((r) => r.dx).sort(), d.scenarios.map((s) => s.dx).sort(), n);
   }
 });

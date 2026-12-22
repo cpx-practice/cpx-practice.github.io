@@ -4,8 +4,12 @@
 // .docx 는 XML 몇 개를 압축 없이 묶은 zip 이라 라이브러리 없이 직접 만든다. PDF 는 기록 상세와 같이 브라우저 인쇄로 넘긴다 —
 // 직접 만들면 한글 글꼴 몇 MB 를 실어야 한다(export.js 머리말).
 //
-// 블록: { t:"h", l:1~3, text, page? } / { t:"p", runs, hint?, indent?, keep? } / { t:"li", runs } / { t:"q", n, asks, hint?, ext? }
-//       / { t:"table", head?, rows, widths } — runs 는 [{ text, b?, c? }], c 는 "danger" | "muted", widths 는 백분율.
+// 파일은 화면의 요약본이다(2026-12-22 사용자 요청): 질문·감별 비교표·진찰·검사와 치료·놓치기 쉬운 것만 주제마다 3쪽 안팎으로 싣고,
+// 진단별 단서와 문답, 채점 기준 전문은 화면에만 둔다. 진찰은 문서 끝에 모으지 않고 그 주제 안에 넣는다.
+//
+// 블록: { t:"h", l:1~3, text, page? } / { t:"p", runs, hint?, indent?, keep? } / { t:"li", runs }
+//       / { t:"table", head?, rows, widths, keep? } — runs 는 [{ text, b?, c? }], c 는 "danger" | "muted", widths 는 백분율.
+//       rows 의 한 줄은 칸 배열이거나, 칸을 모두 합친 { group: "소제목" } 또는 { wide: runs }. 칸은 글이나 runs. keep 이면 표를 쪽 사이에서 나누지 않는다.
 
 // XML 에 못 들어가는 제어 문자는 뺀다 — 하나라도 섞이면 Word 가 파일을 열지 못한다.
 // eslint-disable-next-line no-control-regex
@@ -18,11 +22,6 @@ const p = (text, o = {}) => ({ t: "p", runs: Array.isArray(text) ? text : [run(t
 // 바로 아래 목록과 떨어지지 않아야 하는 작은 제목
 const label = (text, c) => p([run(text, { b: true, ...(c ? { c } : {}) })], { keep: true });
 const li = (text) => ({ t: "li", runs: Array.isArray(text) ? text : [run(text)] });
-
-// 가이드 질문은 한 줄에 여러 개가 묶여 있다 — 화면(study.js qLines)과 같이 물음표마다 줄을 나눈다.
-const askLines = (q) => (String(q).match(/[^?？]+[?？]?/g) || []).map((s) => s.trim()).filter(Boolean);
-const join = (arr) => (arr || []).filter(Boolean).join(" · ");
-const pairs = (arr) => (arr || []).map((x) => `${x.label}: ${x.text}`).join("\n");
 
 // 채점표(마크다운) → 블록. 제목·목록·이어지는 줄만 쓰는 단순한 글이다.
 export function checklistBlocks(md) {
@@ -38,101 +37,103 @@ export function checklistBlocks(md) {
   return out;
 }
 
-function guideBlocks(g, situ) {
-  const out = [];
-  const sm = g.summary || {};
-  out.push(h(2, "한눈에 보기"));
-  if (sm.emergency?.length) out.push(label(situ ? "먼저 챙길 것" : "먼저 가릴 응급", "danger"), ...sm.emergency.map(li));
-  if (sm.common?.length) out.push(p([run(situ ? "나오는 상황: " : "흔한 원인: ", { b: true }), run(sm.common.join(", "))]));
-  if (sm.strategy) out.push(p(sm.strategy));
-
-  if (g.script?.length) {
-    out.push(h(2, "면담 순서"));
-    out.push(p("한 번호에 묶인 질문도 실제 면담에서는 한 번에 하나씩 묻습니다.", { hint: true }));
-    let n = 0;
-    for (const cat of g.script) {
-      out.push(h(3, `${cat.cat}. ${cat.title}`));
-      if (cat.note) out.push(p(cat.note, { hint: true }));
-      for (const x of cat.qs || []) out.push({ t: "q", n: ++n, asks: askLines(x.q), hint: x.hint || "", ext: x.ext || [] });
-    }
-  } else if (g.flow?.length) {
-    out.push(h(2, "면담 흐름"));
-    out.push({
-      t: "table",
-      head: ["단계", "이렇게 묻는다", "이런 답이면 → 생각할 진단"],
-      widths: [20, 38, 42],
-      rows: g.flow.map((f) => [f.step + (f.why ? `\n${f.why}` : ""), (f.ask || []).join("\n"), (f.sorts || []).map((s) => `${s.if} → ${s.then}`).join("\n")]),
-    });
-  }
-  const c = g.compare;
-  if (c?.rows?.length) {
-    out.push(h(2, situ ? "상황별 비교표" : "감별 비교표"));
-    const w = Math.floor(76 / c.cols.length);
-    out.push({ t: "table", head: ["진단", ...c.cols], widths: [100 - w * c.cols.length, ...c.cols.map(() => w)], rows: c.rows.map((r) => [r.dx, ...r.cells]) });
-    if (c.rows.some((r) => r.cells.some((x) => String(x).includes("±")))) out.push(p("± 표시 소견은 환자에 따라 있을 수도, 없을 수도 있습니다.", { hint: true }));
-  }
-  if (g.plan?.length) {
-    out.push(h(2, "진단별 검사와 치료"));
-    out.push({ t: "table", head: ["진단", "검사", "치료와 교육"], widths: [22, 36, 42], rows: g.plan.map((r) => [r.dx, r.tests, r.tx]) });
-  }
-  if (g.pitfalls?.length) out.push(h(2, "놓치기 쉬운 것"), ...g.pitfalls.map(li));
-  return out;
-}
-
-function examBlocks(e, l = 3) {
-  const out = [h(l, e.name)];
-  if (e.when) out.push(p(e.when, { hint: true }));
-  if (e.say?.length) out.push(label("이렇게 말한다"), ...e.say.map((x) => li(`“${x}”`)));
-  for (const s of e.steps || []) out.push(label(s.title), ...(s.items || []).map(li));
-  if (e.tips?.length) out.push(label("놓치기 쉬운 것", "danger"), ...e.tips.map(li));
-  if (e.source) out.push(p(`출처: ${e.source}`, { hint: true }));
-  return out;
-}
-
-function scenarioBlocks(s) {
-  const rows = [
-    ["환자", s.who],
-    ["첫마디", s.opening ? `“${s.opening}”` : ""],
-    ...(s.hpi || []).map((x) => [x.label, x.text]),
-    ["있는 증상", join(s.positive)],
-    ["없는 증상", join(s.negative)],
-    ["과거력·약", pairs(s.history)],
-    ["활력징후", join(s.vitals)],
-    ["이상 진찰 소견", pairs(s.pe)],
-    ["진찰 때 지킬 점", pairs(s.peNotes)],
-    ["꼭 물을 것", (s.flags || []).map((f) => `${f.q} → ${f.a}`).join("\n")],
-  ].filter(([, v]) => v);
-  return [h(3, s.dx), { t: "table", widths: [20, 80], rows }];
-}
-
+// 진단이 아니라 상황을 다루는 주제(study.js SITUATION_TOPICS 와 같다)
 const SITUATION = new Set(["12-breaking-bad-news"]);
 
-/** 주제 하나. exams 는 진찰 방법 카드 전체(study/exams.json) — withExams 가 false 면 이름만 적는다(여러 주제를 묶을 때 뒤에 한 번만 싣는다). */
-export function topicBlocks(d, exams = [], { page = false, withExams = true } = {}) {
-  const situ = SITUATION.has(d.key);
-  const mine = (d.exams || []).map((k) => exams.find((e) => e.key === k)).filter(Boolean);
-  const out = [h(1, d.name, { page }), p(`${situ ? "상황" : "감별 진단"} ${d.scenarios.length}가지: ${d.scenarios.map((s) => s.dx).join(", ")}`, { hint: true })];
-  if (d.guide) out.push(...guideBlocks(d.guide, situ));
-  out.push(h(2, situ ? "상황별 단서와 문답" : "진단별 단서와 문답"), ...d.scenarios.flatMap(scenarioBlocks));
-  if (mine.length) {
-    out.push(h(2, "진찰 방법"));
-    if (withExams) out.push(...mine.flatMap((e) => examBlocks(e)));
-    else out.push(p(`${mine.map((e) => e.name).join(", ")} — 순서는 문서 끝의 "진찰 방법 모음"에 있습니다.`));
+// 채점표에서 "## 제목" 한 칸만 꺼낸다(제목 줄은 뺀다). 배점 괄호 "(3)"·"(12점)"은 읽는 데 방해가 되어 지운다.
+function checklistSection(md, re) {
+  const part = String(md || "").split(/^(?=## )/m).find((x) => re.test(x.split("\n")[0]));
+  if (!part) return [];
+  const body = part.split("\n").slice(1).join("\n").replace(/^### [A-Z]\. (핵심 진찰|마무리).*$/gm, "").replace(/\s*\(\d+점?\)/g, "");
+  return checklistBlocks(body);
+}
+
+// 어느 주제나 같은 말(도입·ICE·마무리)은 질문 표에서 빼고 한 줄로 적는다. 제목이 다르면(나쁜 소식 전하기의 "소식 전달" 등) 그 주제만의 내용이라 싣는다.
+const COMMON_CATS = new Set(["도입", "ICE (환자의 생각·걱정·기대)", "요약·마무리"]);
+const COMMON_LINE = "인사·자기소개·환자 확인 → 열린 질문으로 시작 → (아래 질문) → 어떤 병 같은지·가장 걱정되는 것·바라는 도움 묻기 → 들은 내용 요약과 확인 → 진찰 결과와 계획 설명 → 더 궁금한 점 묻기";
+
+function askTable(script, situ) {
+  const rows = [];
+  for (const cat of script) {
+    if (COMMON_CATS.has(cat.title)) continue;
+    rows.push({ group: cat.title });
+    const bare = []; // 해설이 없는 질문은 빈칸을 남기지 않게 그 묶음 끝에 한 줄로 모은다
+    for (const x of cat.qs || []) {
+      const ext = (x.ext || []).join(", ");
+      const hint = x.hint && x.hint.replace(/\.$/, "") !== ext ? x.hint : ""; // 해설이 배제할 질환 이름뿐이면 한 번만 적는다
+      const right = [];
+      if (hint) right.push(run(hint));
+      if (ext) right.push(run(`${hint ? " " : ""}배제: ${ext}`, { c: "danger" }));
+      if (right.length) rows.push([x.q, right]);
+      else bare.push(x.q);
+    }
+    if (bare.length) rows.push({ wide: [run("더 물을 것: ", { b: true }), run(bare.join(" "))] });
   }
-  out.push(h(2, `채점 기준${d.commonChecklist ? " (공통)" : ""}`), ...checklistBlocks(d.checklist));
+  return { t: "table", head: situ ? ["이렇게 말한다", "이유와 이어 갈 방법"] : ["이렇게 묻는다", "답에서 볼 것"], widths: [46, 54], rows, plain: true };
+}
+
+// 진찰 — 주제에 맞춰 쓴 표(guide.exam)가 있으면 그것을, 없으면 채점표의 진찰 칸과 진찰 방법 카드의 순서를 줄여 싣는다.
+function examPart(d, exams) {
+  const rows = d.guide?.exam;
+  if (rows?.length) return [h(2, "진찰"), { t: "table", keep: true, head: ["진찰", "이렇게 한다", "소견 → 생각할 진단"], widths: [15, 42, 43], rows: rows.map((r) => [r.name, r.how, r.finds.join("\n")]) }];
+  const list = checklistSection(d.checklist, /진찰/);
+  const cards = (d.exams || []).map((k) => exams.find((e) => e.key === k)).filter(Boolean);
+  if (!list.length && !cards.length) return [];
+  const out = [h(2, "진찰"), ...list];
+  for (const e of cards) {
+    // 인사·손 씻기·마무리 인사는 카드마다 같아 뺀다.
+    const steps = (e.steps || []).filter((s) => !/^(준비|마무리)$/.test(s.title));
+    out.push(h(3, `${e.name} 순서`), { t: "table", keep: true, widths: [20, 80], rows: steps.map((s) => [s.title, s.items.filter((x) => !/^(인사하고|목적과 방법을 설명)/.test(x)).join(" → ")]) });
+  }
   return out;
 }
 
-/** 여러 주제를 한 문서로. 진찰 방법 카드는 겹치므로 맨 뒤에 한 번만 싣는다. */
+function planPart(d) {
+  if (d.guide?.plan?.length) return [h(2, "검사와 치료"), { t: "table", keep: true, head: ["진단", "검사", "치료와 교육"], widths: [18, 36, 46], rows: d.guide.plan.map((r) => [r.dx, r.tests, r.tx]) }];
+  const list = checklistSection(d.checklist, /추정진단|계획/);
+  return list.length ? [h(2, SITUATION.has(d.key) ? "계획과 마무리" : "검사·치료·교육"), ...list] : [];
+}
+
+/** 주제 하나. exams 는 진찰 방법 카드 전체(study/exams.json). common 이 false 면 모든 주제에 같은 면담 틀 줄을 뺀다(묶음은 첫 쪽에 한 번 싣는다). */
+export function topicBlocks(d, exams = [], { page = false, common = true } = {}) {
+  const situ = SITUATION.has(d.key);
+  const g = d.guide || {};
+  const sm = g.summary || {};
+  const out = [h(1, d.name, { page })];
+  if (sm.common?.length) out.push(p([run(situ ? "나오는 상황: " : "흔한 원인: ", { b: true }), run(sm.common.join(", "))]));
+  if (sm.emergency?.length) out.push(p([run(situ ? "먼저 챙길 것: " : "먼저 가릴 응급: ", { b: true, c: "danger" }), run(sm.emergency.join(" / "))]));
+  if (sm.strategy) out.push(p([run("전략: ", { b: true }), run(sm.strategy)]));
+  if (g.script?.length) {
+    out.push(h(2, situ ? "면담 순서" : "면담 질문"));
+    if (common && g.script.some((c) => COMMON_CATS.has(c.title))) out.push(p([run("면담 틀: ", { b: true }), run(COMMON_LINE)], { hint: true }));
+    out.push(askTable(g.script, situ));
+  }
+  if (g.pitfalls?.length) out.push(h(2, "놓치기 쉬운 것"), ...g.pitfalls.map(li));
+  // 진찰 표까지 갖춘 주제는 첫 쪽에 묻는 것, 새 쪽에 비교·진찰·검사와 치료가 한 쪽씩 들어간다. 나머지는 분량이 제각각이라 이어서 흐르게 둔다.
+  const c = g.compare;
+  if (c?.rows?.length) {
+    out.push(h(2, situ ? "상황별 비교표" : "감별 비교표", { page: !!g.exam?.length }));
+    const w = Math.floor(80 / c.cols.length);
+    out.push({ t: "table", keep: true, head: [situ ? "상황" : "진단", ...c.cols], widths: [100 - w * c.cols.length, ...c.cols.map(() => w)], rows: c.rows.map((r) => [r.dx, ...r.cells]) });
+  }
+  return [...out, ...examPart(d, exams), ...planPart(d)];
+}
+
+/** 여러 주제를 한 문서로. 첫 쪽은 차례와 모든 주제에 같은 면담 틀, 그다음 주제마다 새 쪽. */
 export function setBlocks(title, topics, exams = []) {
-  const keys = new Set(topics.flatMap((d) => d.exams || []));
-  const used = exams.filter((e) => keys.has(e.key));
   return [
     h(1, title),
-    p(`주제 ${topics.length}개를 묶은 공부 자료입니다.`, { hint: true }),
+    p("핵심만 추린 요약본입니다. 진단별 문답과 채점 기준 전문은 사이트 공부 탭에 있습니다.", { hint: true }),
+    h(2, "차례"),
     ...topics.map((d, i) => p(`${i + 1}. ${d.name}`)),
-    ...topics.flatMap((d) => topicBlocks(d, exams, { page: true, withExams: false })),
-    ...(used.length ? [h(1, "진찰 방법 모음", { page: true }), ...used.flatMap((e) => examBlocks(e, 2))] : []),
+    h(2, "모든 주제에 같은 면담 틀"),
+    ...COMMON_LINE.split(" → ").filter((x) => !x.startsWith("(")).map(li),
+    h(2, "읽는 법"),
+    li("질문은 실제 면담에서 한 번에 하나씩 묻습니다. 한 칸에 묶인 질문도 나누어 물으세요."),
+    li("“배제”는 이 주제의 출제 진단이 아니어도 그 질문으로 꼭 지워야 하는 질환입니다."),
+    li("± 표시 소견은 환자에 따라 있을 수도, 없을 수도 있습니다."),
+    li("진찰마다 무엇을 왜 하는지 먼저 설명하고 동의를 받은 뒤 손을 씻고 시작하며, 끝나면 결과를 쉬운 말로 알려 줍니다."),
+    ...topics.flatMap((d) => topicBlocks(d, exams, { page: true, common: false })),
   ];
 }
 
@@ -166,18 +167,18 @@ export function blocksToHtml(blocks) {
     close();
     if (b.t === "h") out += `<h${b.l}${b.page ? ' class="pd-page"' : ""}>${esc(b.text)}</h${b.l}>`;
     else if (b.t === "p") out += `<p class="${[b.hint && "pd-muted", b.indent && "pd-indent", b.keep && "pd-label"].filter(Boolean).join(" ")}">${b.runs.map(runHtml).join("")}</p>`;
-    else if (b.t === "q")
-      out +=
-        `<div class="pd-q"><span class="pd-n">${b.n}.</span><div>${b.asks.map((a) => `<div>“${esc(a)}”</div>`).join("")}` +
-        (b.hint ? `<div class="pd-muted">${esc(b.hint)}</div>` : "") +
-        (b.ext.length ? `<div class="pd-danger">배제: ${esc(b.ext.join(", "))}</div>` : "") +
-        `</div></div>`;
     else if (b.t === "table") {
-      const cell = (x) => esc(x).replace(/\n/g, "<br>");
+      const cell = (x) => (Array.isArray(x) ? x.map(runHtml).join("") : esc(x).replace(/\n/g, "<br>"));
+      const row = (r) =>
+        r.wide
+          ? `<tr><td colspan="${b.widths.length}">${cell(r.wide)}</td></tr>`
+          : r.group
+          ? `<tr class="pd-group"><th colspan="${b.widths.length}">${cell(r.group)}</th></tr>`
+          : `<tr>${r.map((x, i) => (i || b.plain ? `<td>${cell(x)}</td>` : `<th>${cell(x)}</th>`)).join("")}</tr>`;
       out +=
-        `<table><colgroup>${b.widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` +
+        `<table${b.keep ? ' class="pd-keep"' : ""}><colgroup>${b.widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` +
         (b.head ? `<thead><tr>${b.head.map((x) => `<th>${cell(x)}</th>`).join("")}</tr></thead>` : "") +
-        `<tbody>${b.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${cell(x)}</td>` : `<th>${cell(x)}</th>`)).join("")}</tr>`).join("")}</tbody></table>`;
+        `<tbody>${b.rows.map(row).join("")}</tbody></table>`;
     }
   }
   close();
@@ -193,23 +194,45 @@ const wRun = (r) => {
   return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ""}${body}</w:r>`;
 };
 const wP = (runs, pPr = "") => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ""}${runs.map(wRun).join("")}</w:p>`;
-const PAGE_W = 9866; // A4 세로에서 좌우 여백 18mm 를 뺀 너비(twip)
+const PAGE_W = 10318; // A4 세로에서 좌우 여백 14mm 를 뺀 너비(twip)
+
+// 여러 줄 글(runs)을 줄바꿈마다 문단으로 나눈다.
+const toLines = (runs) => {
+  const lines = [[]];
+  for (const r of runs) {
+    String(r.text).split("\n").forEach((t, i) => {
+      if (i) lines.push([]);
+      if (t) lines[lines.length - 1].push({ ...r, text: t });
+    });
+  }
+  return lines;
+};
 
 function wTable(b) {
   const w = b.widths.map((x) => Math.round((PAGE_W * x) / 100));
-  const cell = (text, i, head) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${head || i === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="EEF2F7"/>' : ""}</w:tcPr>` +
-    String(text ?? "").split("\n").map((t) => wP([run(t, { b: head || i === 0 })], '<w:pStyle w:val="Cell"/>')).join("") +
-    `</w:tc>`;
-  // 긴 칸은 다음 쪽으로 이어지게 두고(cantSplit 을 쓰면 빈 자리가 크게 남는다), 머리 행은 쪽마다 되풀이한다.
-  const row = (cells, head) => `<w:tr>${head ? "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" : ""}${cells.map((x, i) => cell(x, i, head)).join("")}</w:tr>`;
+  const cell = (x, i, { head, group, wide, next }) => {
+    const strong = head || group || (i === 0 && !b.plain);
+    const span = group || wide;
+    const runs = (Array.isArray(x) ? x : [run(x)]).map((r) => (strong ? { ...r, b: true } : r));
+    return (
+      `<w:tc><w:tcPr><w:tcW w:w="${span ? w.reduce((a, y) => a + y, 0) : w[i]}" w:type="dxa"/>${span ? `<w:gridSpan w:val="${w.length}"/>` : ""}${strong ? `<w:shd w:val="clear" w:color="auto" w:fill="${head ? "DCE6F1" : "EEF2F7"}"/>` : ""}</w:tcPr>` +
+      toLines(runs).map((l) => wP(l, `<w:pStyle w:val="Cell"/>${next ? "<w:keepNext/>" : ""}`)).join("") +
+      `</w:tc>`
+    );
+  };
+  // 한 줄은 쪽 사이에서 나누지 않고(cantSplit), 머리 행은 쪽마다 되풀이한다. next 는 다음 줄과 같은 쪽에 두라는 표시 —
+  // 소제목 줄은 언제나, keep 표는 마지막 줄만 빼고 모두 붙여 표 전체가 한 쪽에 남는다.
+  const row = (r, o) => {
+    const cells = r.group ? [r.group] : r.wide ? [r.wide] : r;
+    return `<w:tr><w:trPr><w:cantSplit/>${o.head ? "<w:tblHeader/>" : ""}</w:trPr>${cells.map((x, i) => cell(x, i, { ...o, group: !!r.group, wide: !!r.wide })).join("")}</w:tr>`;
+  };
   const side = (n) => `<w:${n} w:val="single" w:sz="4" w:space="0" w:color="B8C0CC"/>`;
   return (
     `<w:tbl><w:tblPr><w:tblW w:w="${w.reduce((a, x) => a + x, 0)}" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(side).join("")}</w:tblBorders>` +
-    `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
+    `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="18" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="18" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
     `<w:tblGrid>${w.map((x) => `<w:gridCol w:w="${x}"/>`).join("")}</w:tblGrid>` +
-    (b.head ? row(b.head, true) : "") +
-    b.rows.map((r) => row(r, false)).join("") +
+    (b.head ? row(b.head, { head: true, next: true }) : "") +
+    b.rows.map((r, i) => row(r, { next: !!r.group || (!!b.keep && i < b.rows.length - 1) })).join("") +
     `</w:tbl>${wP([], '<w:spacing w:after="60" w:line="120" w:lineRule="exact"/>')}`
   );
 }
@@ -218,17 +241,7 @@ function wBlock(b) {
   if (b.t === "h") return wP([run(b.text)], `<w:pStyle w:val="Heading${b.l}"/>${b.page ? "<w:pageBreakBefore/>" : ""}`);
   if (b.t === "p") return wP(b.hint ? b.runs.map((r) => ({ c: "muted", size: 18, ...r })) : b.runs, (b.keep ? '<w:keepNext/><w:spacing w:before="100" w:after="40"/>' : "") + (b.indent ? '<w:ind w:left="360"/>' : ""));
   if (b.t === "li") return wP(b.runs, '<w:pStyle w:val="ListBullet"/>');
-  if (b.t === "table") return wTable(b);
-  // 질문 — 번호 뒤에 질문 줄, 이유, 배제할 질환을 내어쓰기로 맞춘다.
-  const ind = '<w:ind w:left="480" w:hanging="480"/>';
-  const rows = b.asks.map((a, i) => {
-    const pPr = `<w:keepNext/><w:tabs><w:tab w:val="left" w:pos="480"/></w:tabs><w:spacing w:before="${i ? 0 : 80}" w:after="0"/>${ind}`;
-    return `<w:p><w:pPr>${i || b.hint || b.ext.length ? pPr : pPr.replace("<w:keepNext/>", "")}</w:pPr>${i ? "" : wRun(run(`${b.n}.`))}<w:r><w:tab/></w:r>${wRun(run(`“${a}”`, { b: true }))}</w:p>`;
-  });
-  const under = '<w:spacing w:after="0"/><w:ind w:left="480"/>';
-  if (b.hint) rows.push(wP([run(b.hint, { c: "muted", size: 18 })], under));
-  if (b.ext.length) rows.push(wP([run(`배제: ${b.ext.join(", ")}`, { c: "danger", size: 18 })], under));
-  return rows.join("");
+  return wTable(b);
 }
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -236,14 +249,15 @@ const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const FONT = '<w:rFonts w:ascii="Malgun Gothic" w:hAnsi="Malgun Gothic" w:eastAsia="맑은 고딕" w:cs="Malgun Gothic"/>';
 const heading = (n, size, before, after, color) =>
   `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>` +
-  `<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:color w:val="${color}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
+  `<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:color w:val="${color}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`;
+// 본문과 표 줄 높이는 고정값(exact)이다 — 맑은 고딕은 "한 줄" 간격이 다른 글꼴보다 넓어, 비율로 두면 PC 마다 쪽이 다르게 넘어간다.
 const STYLES =
-  `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${FONT}<w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="ko-KR" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault>` +
-  `<w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+  `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${FONT}<w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="ko-KR" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault>` +
+  `<w:pPrDefault><w:pPr><w:spacing w:after="50" w:line="280" w:lineRule="exact"/></w:pPr></w:pPrDefault></w:docDefaults>` +
   `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
-  heading(1, 36, 0, 120, "12355B") + heading(2, 26, 320, 100, "12355B") + heading(3, 22, 200, 60, "1F2933") +
+  heading(1, 32, 0, 80, "12355B") + heading(2, 24, 160, 60, "12355B") + heading(3, 22, 200, 60, "1F2933") +
   `<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:spacing w:after="30"/></w:pPr></w:style>` +
-  `<w:style w:type="paragraph" w:customStyle="1" w:styleId="Cell"><w:name w:val="Cell"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style></w:styles>`;
+  `<w:style w:type="paragraph" w:customStyle="1" w:styleId="Cell"><w:name w:val="Cell"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="220" w:lineRule="exact"/></w:pPr><w:rPr><w:sz w:val="17"/><w:szCs w:val="17"/></w:rPr></w:style></w:styles>`;
 const NUMBERING =
   `${HEAD}<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/>` +
   `<w:pPr><w:ind w:left="360" w:hanging="220"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
@@ -260,7 +274,7 @@ const rels = (list) => `${HEAD}<Relationships xmlns="http://schemas.openxmlforma
 export function blocksToDocx(blocks, title = "CPXpert 공부 자료") {
   const doc =
     `${HEAD}<w:document ${NS}><w:body>${blocks.map(wBlock).join("")}` +
-    `<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="1020" w:bottom="1020" w:left="1020" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    `<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="794" w:bottom="907" w:left="794" w:header="567" w:footer="454" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const footer = `${HEAD}<w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${wRun(run("CPXpert 공부 자료 · ", { c: "muted", size: 16 }))}${field("PAGE")}</w:p></w:ftr>`;
   const core = `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xml(title)}</dc:title><dc:creator>CPXpert</dc:creator></cp:coreProperties>`;
   return zip([
