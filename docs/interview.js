@@ -23,7 +23,7 @@ import { writeReport, reportErrorText } from "./reportId.js";
 import { escapeHtml as esc } from "./markdown.js";
 import { evalCardHtml, againHtml, mockNextHtml } from "./evalView.js";
 import { stripMetaNotes, looksLikeEvaluation, extractRecord, stripRecordBlock, buildTranscript, buildRecordDocs } from "./evalRecord.js";
-import { isFriendRecord, scoreRecord, auditMarks, PAREN_EXAM, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
+import { isFriendRecord, scoreRecord, auditMarks, isExamStart, reconcileNarrative, reconcileTotal, cleanMarks, fatalReason, reconcileRecord, missedRequired } from "./scoring.js";
 import { EXAM_SETS } from "./examSets.js";
 import { phaseTimes, timingLine } from "./timing.js";
 import { itemEvidence } from "./evidence.js";
@@ -1438,7 +1438,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       // "(학생의 질문은 신체 진찰에 해당하므로, 환자는 직접적인 느낌을 답합니다.)"). 채점이 아니면 지운다.
       // 진찰이 시작된 뒤에는 "(환자는 …)" 같은 소견 괄호가 정상이라 문진 중에만 적용한다.
       const examStarted = history.some(
-        (h) => h.role === "user" && (/^\s*진찰\s*$/.test(h.text) || PAREN_EXAM.test(h.text))
+        (h) => h.role === "user" && isExamStart(h.text)
       );
       if (!isEvalCue && !examStarted) reply = stripMetaNotes(reply) || reply;
       hideTyping();

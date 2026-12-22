@@ -1,7 +1,7 @@
 // 연습 모드 "힌트" — 지금까지의 대화를 채점 규칙(scoring.js CHECKS)과 같은 표현 기준으로 보고, 아직 다루지 않은 "영역"만 알려 준다.
 // 무엇을 물을지(구체적 질문)나 진단은 말하지 않는다 — 막혔을 때 면담 순서를 되찾게 하는 정도. AI 를 부르지 않는다.
 // 시험 모드·모의고사에서는 단추를 숨긴다(interview.js). 화면을 모르는 순수 함수라 노드에서 검증한다(test/hint1219.test.mjs).
-import { CHECKS, CUE, PAREN_EXAM, abnormalVitals, acuteOnset, redFlagHits } from "./scoring.js";
+import { CHECKS, CUE, PAREN_EXAM, isExamStart, abnormalVitals, acuteOnset, redFlagHits } from "./scoring.js";
 
 const MAX_ITEMS = 3;
 const QUESTION = /\?|요\s*$|까\s*$|세요|나요|어요|에요/;
@@ -45,7 +45,7 @@ export function interviewHint(history, opts = {}) {
     return { items, done: !items.length };
   }
 
-  const peStart = turns.findIndex((t) => CUE.test(t) && /진찰/.test(t) || PAREN_EXAM.test(t));
+  const peStart = turns.findIndex((t) => isExamStart(t));
   const before = peStart >= 0 ? turns.slice(0, peStart).filter((t) => !CUE.test(t)) : said;
   const after = peStart >= 0 ? turns.slice(peStart).filter((t) => !CUE.test(t)) : [];
 
