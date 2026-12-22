@@ -122,8 +122,8 @@
         </div>
 
         <form id="loginForm" class="auth-form">
-          <label>이메일<input type="email" id="loginEmail" required /></label>
-          <label>비밀번호<input type="password" id="loginPassword" required /></label>
+          <label>이메일<input type="email" id="loginEmail" autocomplete="username" required /></label>
+          <label>비밀번호<input type="password" id="loginPassword" autocomplete="current-password" required /></label>
           <button type="submit" class="btn primary">로그인</button>
           <button type="button" class="btn" id="btnGoogle">Google로 로그인</button>
           <button type="button" class="btn-link" id="btnResetPw">비밀번호를 잊으셨나요?</button>
@@ -131,9 +131,9 @@
         </form>
 
         <form id="registerForm" class="auth-form hidden">
-          <label>닉네임<input type="text" id="registerNickname" required /></label>
-          <label>이메일<input type="email" id="registerEmail" required /></label>
-          <label>비밀번호 (6자 이상)<input type="password" id="registerPassword" required minlength="6" /></label>
+          <label>닉네임<input type="text" id="registerNickname" autocomplete="nickname" required /></label>
+          <label>이메일<input type="email" id="registerEmail" autocomplete="username" required /></label>
+          <label>비밀번호 (6자 이상)<input type="password" id="registerPassword" autocomplete="new-password" required minlength="6" /></label>
 
           <div class="consent">
             <p class="consent-title">저장되는 내용</p>
