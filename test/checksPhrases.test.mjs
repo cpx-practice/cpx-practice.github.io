@@ -1,7 +1,7 @@
 // 채점 규칙(scoring.js CHECKS)이 학생이 실제로 쓸 법한 말을 알아듣는지 — 규칙에 안 걸리면 한 것도 안 한 것으로 깎인다(2026-12-22 말투 점검).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, auditMarks } from "../docs/scoring.js";
+import { CHECKS, auditMarks, reconcileNarrative } from "../docs/scoring.js";
 
 const SAID = {
   selfIntro: [
@@ -208,4 +208,24 @@ test("흔한 말투로 다 한 면담은 AI 가 준 O 를 깎지 않는다", () 
   const keys = "intro hpi ice redflag pmh safety consent vitals pe1 pe2 rapport order empathy summary language closing".split(" ");
   const record = { topic: "복통", marks: Object.fromEntries(keys.map((k) => [k, "O"])) };
   assert.deepEqual(auditMarks(record, history), []);
+});
+
+test("계획을 말하고 그대로 해도 되는지 물었으면, AI 가 그 확인만 빠졌다고 준 Safety Netting △ 를 올린다", () => {
+  const line = (why) => `- Safety Netting: △ (${why})\n\n3. 개선점\n- "오늘 검사를 받으실 수 있으세요?" — 계획을 받을 수 있는지 확인이 필요합니다.\n- 더 쉬운 말로 설명합니다.`;
+  const only = "악화 시 대처와 재방문 기준은 언급했으나, 검사 계획을 환자가 지금 받을 수 있는지 확인하는 과정이 누락됨";
+  const run = (why, plan, missedRequired = "") => {
+    const history = ["안녕하세요.", "진찰", "배를 눌러 보겠습니다.", plan, "심해지면 바로 오세요.", "안녕히 가세요."].flatMap((text) => [{ role: "user", text }, { role: "assistant", text: "(복부 촉진: 압통)" }]);
+    const record = { topic: "복통", missedRequired, marks: { safety: "△" }, summary: "문진을 잘 수행하였으나, 검사 수용 여부를 확인하는 과정이 미흡함." };
+    const changes = auditMarks(record, history, { text: line(why) });
+    return { mark: record.marks.safety, text: reconcileNarrative(line(why), record, history, changes), record };
+  };
+  const ok = run(only, "피검사와 CT를 하려고 해요. 이렇게 진행해도 괜찮을까요?");
+  assert.equal(ok.mark, "O");
+  assert.doesNotMatch(ok.text, /누락|받을 수 있는지/);
+  assert.match(ok.text, /더 쉬운 말로/);
+  assert.equal(ok.record.summary, "문진을 잘 수행하였음.");
+  // 묻지 않았거나, 다른 것도 빠졌거나, 필수 검사가 빠졌으면 그대로
+  assert.equal(run(only, "피검사와 CT를 하겠습니다.").mark, "△");
+  assert.equal(run("재방문 기준이 없고, 계획을 받을 수 있는지 확인이 누락됨", "피검사를 하려고 해요. 이렇게 진행해도 괜찮을까요?").mark, "△");
+  assert.equal(run(only, "피검사를 하려고 해요. 이렇게 진행해도 괜찮을까요?", "복부 CT").mark, "△");
 });
