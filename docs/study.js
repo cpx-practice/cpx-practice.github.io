@@ -101,6 +101,7 @@ function jumpNav(d) {
     g.summary && ["st-summary", "한눈에"],
     (g.script?.length && ["st-script", "면담 순서"]) || (g.flow?.length && ["st-flow", "면담 흐름"]),
     g.compare?.rows?.length && ["st-compare", "비교표"],
+    g.exam?.length && ["st-exam", "진찰"],
     g.plan?.length && ["st-plan", "검사·치료"],
     g.pitfalls?.length && ["st-pitfalls", "놓치기 쉬운 것"],
     d.exams?.length && ["st-exams", "진찰 방법"],
@@ -194,6 +195,12 @@ function guideHtml(g, key = "") {
         ? `<p class="hint">± 표시 소견은 환자에 따라 있을 수도, 없을 수도 있습니다. 없다고 진단을 버리지 마세요.</p>`
         : "")
     : "";
+  // 진찰 — 이 주제에서 할 진찰, 하는 방법, 소견별로 생각할 진단. 파일(studyDoc.js)에만 있던 표를 화면에도 싣는다(2026-12-22).
+  const exam = g.exam?.length
+    ? `<div class="table-wrap"><table class="guide-compare"><thead><tr><th>진찰</th><th>이렇게 한다</th><th>소견 → 생각할 진단</th></tr></thead><tbody>` +
+      g.exam.map((r) => `<tr><th>${esc(r.name)}</th><td data-label="이렇게 한다">${esc(r.how)}</td><td data-label="소견 → 생각할 진단">${(r.finds || []).map((x) => `<div>${esc(x)}</div>`).join("")}</td></tr>`).join("") +
+      `</tbody></table></div>`
+    : "";
   // 진단별 검사와 치료 — 채점표 마무리 칸(검사 계획·치료·교육)을 진단마다 한 줄로. 있는 주제만(2026-12-22).
   const plan = g.plan?.length
     ? `<div class="table-wrap"><table class="guide-compare"><thead><tr><th>진단</th><th>검사</th><th>치료와 교육</th></tr></thead><tbody>` +
@@ -214,6 +221,7 @@ function guideHtml(g, key = "") {
         `<div class="table-wrap"><table class="study-table flow-table"><colgroup><col class="c-step"><col class="c-ask"><col class="c-if"><col class="c-dx"></colgroup><thead><tr><th>단계</th><th>이렇게 묻는다</th><th>이런 답이면</th><th>생각할 진단</th></tr></thead><tbody>${flow}</tbody></table></div>`
       : "") +
     (compare ? `<h3 id="st-compare">${situ ? "상황별 비교표" : "감별 비교표"}</h3>${compare}` : "") +
+    (exam ? `<h3 id="st-exam">진찰</h3>${exam}` : "") +
     (plan ? `<h3 id="st-plan">진단별 검사와 치료</h3>${plan}` : "") +
     (pit ? `<h3 id="st-pitfalls">놓치기 쉬운 것</h3>${pit}` : "")
   );

@@ -54,7 +54,7 @@ test("이미 물은 질문은 빼고, 다른 말로 물었어도 뺀다", () => 
   const before = askExamples({ study, topic: "복통", marks, history: talk("안녕하세요"), patient: { sex: "남", age: 40 } });
   const after = askExamples({ study, topic: "복통", marks, history: talk("술은 드세요? 담배는요?", "가족 중에 아픈 분 계세요?", "드시는 약 있으세요?"), patient: { sex: "남", age: 40 } });
   assert.ok(before.pmh.length);
-  assert.doesNotMatch((after.pmh || []).map((x) => x.q).join(" "), /술|담배|가족|드시는 약/);
+  assert.doesNotMatch((after.pmh || []).map((x) => x.q).join(" "), /(?<!수)술|담배|가족|드시는 약/);
 });
 
 test("평가 신호와 그 뒤의 말, 환자의 말은 학생이 물은 것으로 치지 않는다", () => {
