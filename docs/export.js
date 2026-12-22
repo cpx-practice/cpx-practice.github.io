@@ -285,8 +285,9 @@ export function recordToMarkdown(r) {
   return out.join("\n");
 }
 
+/** text 는 글이나 바이트(Uint8Array). */
 export function downloadText(name, text, mime) {
-  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
+  const url = URL.createObjectURL(new Blob([text], { type: typeof text === "string" ? `${mime};charset=utf-8` : mime }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

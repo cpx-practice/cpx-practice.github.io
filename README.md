@@ -18,6 +18,7 @@
 | 놓친 항목 예시 질문 | 평가 창·기록 상세·친구 연습 | X·△ 항목 아래에 아직 묻지 않은 질문과 이유를 접어서 표시. 공부 자료의 면담 순서에서 고르고 AI 는 안 씀 (`docs/askExamples.js`) |
 | 놓친 항목 카드 | 공부 탭·평가 창·홈 | X·△ 받은 항목을 간격 반복 카드로 복습. 진도는 브라우저 localStorage (`docs/flashcards.js`) |
 | 공부 가이드 | 공부 탭 | 주제별 감별표·채점표 항목·진찰 방법 카드, 나쁜 소식 전하기 SPIKES 가이드 (`docs/study/`, 워커 카드에서 자동 생성) |
+| 공부 자료 파일로 받기 | 공부 탭 | 주제 하나, 또는 ICM 대비 10개 묶음을 Word(.docx)로 받거나 인쇄 창에서 PDF 로 저장 (`docs/studyDoc.js`, 라이브러리 없음) |
 | 친구 연습 | 홈·면담 시작 화면 | AI 없이 사람이 환자·채점자. 학생 기기는 방 코드로 `door.html` 의 지시문만 봄 (`docs/friend.js`) |
 | 기록·분석 | 기록·분석 탭 | 회차별 점수·면담 내용, .md/PDF 내려받기, 주제별 성적 추이 |
 | ICM 대비 모의고사 | 홈 (관리자 스위치) | 시험 범위 주제 2문제 연속 면담 (실험 기능) |
@@ -264,6 +265,7 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 | `docs/interview.js` | 면담 화면(시작 설정·대화·진찰·평가 요청). 지시문은 `doorView.js`, 결과 창은 `evalView.js` |
 | `docs/scoring.js` | 채점 규칙 원본(대화 확인 보정). 워커 `src/shared/scoring.js` 는 이 파일의 사본 |
 | `docs/coaching.js` | 평가문의 "임상추론 코칭" 세 칸을 찾아 그리기 |
+| `docs/studyDoc.js` | 공부 자료 → 문서 블록 → Word 파일·인쇄용 HTML |
 | `docs/askExamples.js` | 놓친 항목 아래 "이렇게 물어보세요" — 공부 자료에서 아직 안 물은 질문 고르기 |
 | `docs/study.js`, `docs/flashcards.js` | 공부 탭과 놓친 항목 카드(간격 반복, 진도는 localStorage) |
 | `docs/voice.js`, `docs/neuralVoice.js` | 음성 입력·환자 목소리·말로만 면담 (Web Speech API, WebGPU 기기는 고품질 목소리) |
