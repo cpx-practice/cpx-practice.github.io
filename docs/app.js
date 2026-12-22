@@ -208,6 +208,11 @@ const studyTab = initStudyTab({
     return joinChunks(body.evaluationChunks, body.evaluationText);
   },
   getUid: () => auth.currentUser?.uid || "",
+  // 주제·카드 화면도 뒤로 가기로 목록에 돌아오게 히스토리에 남긴다. 예전에는 폰에서 뒤로 가면 공부 탭을 벗어났다(2026-12-23 점검).
+  onNavigate(study, { replace = false } = {}) {
+    if (views.study.classList.contains("hidden")) return;
+    history[replace ? "replaceState" : "pushState"]({ view: "study", ...(study ? { study } : {}) }, "", "#study");
+  },
   // 복습 카드 상태를 폰·PC 가 함께 쓰는 계정 사본(flashState/{uid}, 2026-12-18). 규칙은 firestore.rules.
   flashCloud: {
     async load(uid) {
@@ -289,7 +294,10 @@ const homeTab = initHomeTab({
     activateView("study");
     studyTab.openFlash();
   },
-  goto: (view) => activateView(view),
+  goto(view) {
+    activateView(view);
+    if (view === "study") studyTab.openList(); // "주제 보기·주제 목록" — 전에 보던 주제가 아니라 목록을 보인다
+  },
   // 점수 막대·최근 기록을 누르면 그 기록을 연다. 본문이 없는 기록(예전 것)은 기록 탭으로 보낸다.
   onOpenRecord(id) {
     const r = currentRows.find((x) => x.id === id);
@@ -307,18 +315,25 @@ document.querySelectorAll(".rec-switch [data-goto-view]").forEach((b) => {
 
 // 탭 전환마다 히스토리를 쌓아둔다. 안 쌓으면 "오류 제보"처럼 설정에서 들어간 화면에서
 // 뒤로가기를 눌렀을 때 돌아갈 앱 내 기록이 없어서 브라우저가 사이트 진입 전 페이지로 나가버린다.
+// 화면마다 보던 자리도 기억한다. 새로 여는 화면은 맨 위에서 시작하고(예전에는 앞 화면의 중간 자리에서 열렸다),
+// 뒤로 가기로 돌아온 화면은 보던 자리로 돌아온다.
+let shownView = "home";
+const viewScroll = {};
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 function activateView(viewName, { push = true } = {}) {
   const btn = document.querySelector(`.subtab[data-view="${viewName}"]`);
   if (!btn) return;
+  const moved = viewName !== shownView;
+  if (moved) viewScroll[shownView] = window.scrollY;
+  shownView = viewName;
   document.querySelectorAll(".subtab").forEach((b) => b.classList.remove("active"));
   // 분석은 기록 화면 안의 전환이라 위 탭에서는 "기록"을 켜 둔다.
   const tabFor = viewName === "analysis" ? document.querySelector('.subtab[data-view="records"]') : btn;
   tabFor.classList.add("active");
   // 게임은 위쪽 오른편 "게임" 버튼으로 여는 화면이라 그 버튼에 켜짐 표시를 한다.
   // 게임 화면은 창 전체가 게임으로 넘어간 것처럼: 위쪽 바는 게임 바로, 아래 줄 탭은 숨김 (style.css 의 body.game-mode).
-  const wasGame = document.body.classList.contains("game-mode");
   document.body.classList.toggle("game-mode", viewName === "game");
-  if (wasGame !== (viewName === "game")) window.scrollTo(0, 0);
   for (const [name, el] of Object.entries(views)) {
     el.classList.toggle("hidden", name !== viewName);
   }
@@ -327,11 +342,30 @@ function activateView(viewName, { push = true } = {}) {
   if (viewName === "study") studyTab.refresh();
   if (viewName === "game") gameTab.refresh();
   if (viewName === "friend") friendTab?.refresh();
-  if (push) history.pushState({ view: viewName }, "", `#${viewName}`);
+  if (moved) window.scrollTo({ top: push ? 0 : viewScroll[viewName] || 0, behavior: "instant" });
+  // 같은 탭을 다시 눌렀을 때는 쌓지 않는다 — 뒤로 가기를 여러 번 눌러야 했다.
+  if (push && (moved || history.state?.view !== viewName)) history.pushState({ view: viewName }, "", `#${viewName}`);
 }
 
+let closingDetail = false;
 window.addEventListener("popstate", (e) => {
-  activateView(e.state?.view || "home", { push: false });
+  if (closingDetail) {
+    closingDetail = false;
+    return;
+  }
+  // 기록 창이 떠 있으면 뒤로 가기는 그 창만 닫는다. 예전에는 창은 그대로 있고 뒤의 화면만 바뀌었다(2026-12-23 점검).
+  if (!backdrop.classList.contains("hidden")) {
+    hideDetail();
+    if ((e.state?.view || "home") === shownView) return;
+  }
+  // 면담 화면은 전체를 덮는다 — 창을 닫거나 나갈지 묻고, 면담에 남으면 주소도 면담으로 되돌린다.
+  if (shownView === "interview" && interviewTab?.handleBack()) {
+    history.pushState({ view: "interview" }, "", "#interview");
+    return;
+  }
+  const view = e.state?.view || "home";
+  activateView(view, { push: false });
+  if (view === "study") studyTab.restore(e.state?.study || null);
 });
 
 document.querySelectorAll(".subtab").forEach((btn) => {
@@ -428,6 +462,16 @@ applyTheme(currentTheme());
 
 
 // ---------- 인증 ----------
+// 비밀번호가 틀린 게 아닌데(인터넷 끊김, Firebase 로그인 한도 참) "비밀번호를 확인하세요"라고 나오던 것을 나눠 알린다(2026-12-23 점검).
+function loginErrorText(code) {
+  if (code === "auth/too-many-requests") return "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.";
+  if (code === "auth/network-request-failed") return "인터넷 연결을 확인하고 다시 시도하세요.";
+  if (code === "auth/user-disabled") return "사용이 중지된 계정입니다. 관리자에게 문의하세요.";
+  if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/invalid-login-credentials"].includes(code))
+    return "로그인 실패: 이메일 또는 비밀번호를 확인하세요.";
+  return `지금은 로그인 서버가 응답하지 않습니다. 비밀번호 문제가 아니니 잠시 후 다시 시도하세요. (${code || "알 수 없는 오류"})`;
+}
+
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   loginErr.textContent = "";
@@ -438,10 +482,7 @@ loginForm.addEventListener("submit", async (e) => {
       $("loginPassword").value
     );
   } catch (err) {
-    loginErr.textContent =
-      err?.code === "auth/too-many-requests"
-        ? "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."
-        : "로그인 실패: 이메일 또는 비밀번호를 확인하세요.";
+    loginErr.textContent = loginErrorText(err?.code);
   }
 });
 
@@ -623,6 +664,18 @@ async function handlePendingUpload(user) {
 
 // ---------- 로그인 상태 ----------
 const bootMsg = $("bootMsg");
+const BOOT_TEXT = bootMsg?.textContent || "불러오는 중…";
+function showBootError() {
+  if (!bootMsg) return;
+  bootMsg.textContent = "서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요. ";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "btn small";
+  retry.textContent = "다시 시도";
+  retry.addEventListener("click", () => location.reload());
+  bootMsg.appendChild(retry);
+  bootMsg.classList.remove("hidden");
+}
 onAuthStateChanged(auth, async (user) => {
   if (unsubscribeRecords) {
     unsubscribeRecords();
@@ -651,6 +704,7 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   authSection.classList.add("hidden");
+  if (bootMsg) bootMsg.textContent = BOOT_TEXT;
   // 프로필·설정을 읽는 몇 초 동안 빈 화면이 보였다(2026-12-08 UX 평가) — 대시보드가 뜰 때까지 "불러오는 중"을 보인다.
   bootMsg?.classList.remove("hidden");
   navAuthed.classList.remove("hidden");
@@ -658,7 +712,14 @@ onAuthStateChanged(auth, async (user) => {
   $("setWho").textContent = user.displayName ? `${user.displayName} · ${user.email}` : user.email || "";
 
   // 프로필과 앱 설정은 서로 기다릴 필요가 없다 — 차례로 읽으면 서버 왕복이 한 번 더 늘어 홈이 그만큼 늦게 떴다(2026-12-09 점검).
-  [profile, appConfig] = await Promise.all([loadProfile(user), loadAppConfig()]);
+  // 기록 서버에 못 닿으면 "불러오는 중…"에서 영영 멈춰 있었다(2026-12-23 점검) — 알리고 다시 시도하게 한다.
+  try {
+    [profile, appConfig] = await Promise.all([loadProfile(user), loadAppConfig()]);
+  } catch (err) {
+    console.warn("프로필·설정을 읽지 못했다", err?.code || err?.message);
+    if (auth.currentUser?.uid === user.uid) showBootError();
+    return;
+  }
 
   const isAdmin = user.uid === OWNER_UID;
   const blocked = !isAdmin && appConfig.requireApproval && profile.approved !== true;
@@ -713,8 +774,11 @@ function openViewFromHash() {
     history.replaceState(null, "", location.pathname);
     return;
   }
+  // 새로고침이면 보던 공부 주제도 다시 연다.
+  const study = name === "study" && history.state?.view === "study" ? history.state.study || null : null;
   activateView(name, { push: false });
-  history.replaceState({ view: name }, "", `#${name}`);
+  if (study) studyTab.restore(study);
+  history.replaceState({ view: name, ...(study ? { study } : {}) }, "", `#${name}`);
 }
 
 // users 문서가 없는 계정(구버전 가입자 등)은 기본값으로 만들어 준다.
@@ -949,7 +1013,10 @@ function renderRecords(rows, { resetPaging = false } = {}) {
     // data-label 은 좁은 화면에서 표가 카드로 접힐 때 각 칸의 이름표로 쓰인다.
     // 총평은 한 줄로 자르고 누르면 펼친다. 삭제는 실수로 누르지 않게 작고 흐린 글자 버튼으로 뒤에 둔다.
     tr.innerHTML = `
-      <td data-label="날짜">${fmtDateTime(r.createdAt)}</td>
+      <td data-label="날짜"><span>${fmtDateTime(r.createdAt)
+        .split(" ")
+        .map((x) => `<span class="rec-when">${x}</span>`)
+        .join(" ")}</span></td>
       <td data-label="주제">${escapeHtml(r.topic || "")}${r.source === "plugin" ? '<span class="pill">자동</span>' : ""}${r.source === "manual" ? '<span class="pill">링크</span>' : ""}${isFriendRecord(r) ? '<span class="pill">친구</span>' : ""}</td>
       <td data-label="총점" class="score">${chip(r.totalScore)}</td>
       <td data-label="병력 /60">${dash(r.historyScore)}</td>
@@ -1018,7 +1085,7 @@ document.querySelectorAll(".dtab").forEach((btn) => {
     $("paneScript").classList.toggle("hidden", btn.dataset.pane !== "script");
   });
 });
-$("btnCloseDetail").addEventListener("click", closeDetail);
+$("btnCloseDetail").addEventListener("click", () => closeDetail());
 backdrop.addEventListener("click", (e) => {
   if (e.target === backdrop) closeDetail();
 });
@@ -1084,7 +1151,10 @@ async function openDetail(r) {
   $("detailMemo").innerHTML = r.id ? memoBoxHtml(r.myMemo || "", { id: r.id, fold: true }) : "";
 
   document.querySelectorAll(".dtab")[0].click();
-  backdrop.classList.remove("hidden");
+  if (backdrop.classList.contains("hidden")) {
+    backdrop.classList.remove("hidden");
+    history.pushState({ ...(history.state || { view: shownView }), detail: true }, "", location.hash || `#${shownView}`);
+  }
 
   let body;
   try {
@@ -1154,7 +1224,17 @@ $("paneEval").addEventListener("click", (e) => {
   card?.querySelectorAll("[data-score-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
 });
 
+// 단추·바깥 누르기·Esc 로 닫으면, 창을 열 때 쌓은 히스토리 한 칸을 되돌린다(popstate 가 hideDetail 을 부른다).
 function closeDetail() {
+  if (backdrop.classList.contains("hidden")) return;
+  if (history.state?.detail) {
+    closingDetail = true; // 이때 오는 popstate 는 화면을 다시 그리지 않는다(분석의 펼친 줄이 접히지 않게)
+    history.back();
+  }
+  hideDetail();
+}
+
+function hideDetail() {
   backdrop.classList.add("hidden");
   // 다음에 열 응답이 닫힌 모달을 채우지 않게 번호를 넘긴다.
   detailToken += 1;
@@ -1194,7 +1274,8 @@ $("btnSavePdf").addEventListener("click", () => {
   window.addEventListener("afterprint", done);
   window.print();
   // afterprint 를 안 쏘는 브라우저 대비.
-  setTimeout(done, 3000);
+  // 아이폰은 인쇄 창이 떠 있는 동안에도 스크립트가 돌아, 짧으면 문진 전사가 빠진다(study.js printDoc 과 같은 이유).
+  setTimeout(done, 120000);
 });
 
 

@@ -134,8 +134,8 @@ export function initHomeTab({ getRecords, canInterview, onStartInterview, onStud
             })
             .join("") +
           `</div>` +
-          `<p class="hint spark-legend">막대 하나가 면담 한 번(왼쪽이 오래된 것, 누르면 기록) · ` +
-          `<span class="spark-li"><span class="spark-key b4"></span>90+</span> <span class="spark-li"><span class="spark-key b3"></span>80+</span> <span class="spark-li"><span class="spark-key b2"></span>70+</span> <span class="spark-li"><span class="spark-key b1"></span>70 미만</span></p>`
+          `<p class="hint spark-legend">막대 하나가 면담 한 번(왼쪽이 오래된 것, 누르면 기록) <span class="spark-keys">` +
+          `<span class="spark-li"><span class="spark-key b4"></span>90+</span> <span class="spark-li"><span class="spark-key b3"></span>80+</span> <span class="spark-li"><span class="spark-key b2"></span>70+</span> <span class="spark-li"><span class="spark-key b1"></span>70 미만</span></span></p>`
         : `<p class="hint">채점 기록 없음</p>`) +
       `</div>`;
 
