@@ -56,7 +56,7 @@ function personaSlots(c) {
   const smoking =
     SMOKING[c?.smoking] || (forced.has("smokeHeavy") && SMOKING.current) || (forced.has("smoke") && SMOKING.ever) || "(흡연력은 환자마다 다름)";
   return {
-    olderBro: "형(오빠)",
+    olderBro: "오빠(형)",
     olderSis: "누나(언니)",
     spouse: "남편(아내)",
     inlaws: "처가(시댁)",
@@ -85,7 +85,8 @@ function fillOnce(text, vars) {
     const v = vars?.[k];
     if (v == null) return "(환자마다 다름)";
     if (!Array.isArray(v)) return slotText(v);
-    const vals = [...new Set(v.map(slotText))];
+    // 변주 값이 인물 슬롯이면(deceased → "{{spouse}}") 먼저 풀어야 짧은 말 변주로 보고 "남편(아내) / 어머니"로 나란히 적는다.
+    const vals = [...new Set(v.map((x) => slotText(x).replace(/\{\{(\w+)\}\}/g, (m, key) => (typeof vars[key] === "string" ? vars[key] : m))))];
     if (vals.length === 1) return vals[0];
     // 빈 값이 섞인 변주(예: 열성 경련 병력이 있거나 없거나)는 있는 쪽을 보여 주고 없는 환자도 있다고 적는다.
     // 예전에는 첫 값(빈 문자열)만 써서 "(환자마다 다름) (환자마다 다름)"처럼 내용 없이 나왔다(2026-12-13 검토).
@@ -247,6 +248,16 @@ const EPONYMS = [
 const unifyTerms = (json) =>
   EPONYMS.reduce((s, [en, ko]) => s.replace(new RegExp(`\\b${en}\\b`, "g"), ko), json.replace(/갑상선/g, "갑상샘"));
 
+// 채점표의 "(시나리오 ID)"를 진단명으로 바꿀 때, 바로 앞에 이미 그 이름이 있으면 괄호를 뺀다.
+// 예전에는 "중추성 요붕증(중추성 요붕증)", "알코올(알코올사용장애에 동반된 우울 (물질 유발 기분 변화))"처럼 같은 말이 겹쳤다(2026-12-22 검수).
+const bareDx = (dx) => String(dx || "").replace(/\s*\([^()]*\)\s*$/, "");
+function namedAlready(before, dx) {
+  const label = (/([가-힣A-Za-z0-9·\-]+(?: [가-힣A-Za-z0-9·\-]+)*)$/.exec(before) || [])[1] || "";
+  const last = label.split(" ").pop();
+  const norm = (t) => t.replace(/[\s·\-]/g, "");
+  return !!last && (norm(label).endsWith(norm(bareDx(dx))) || (last.length >= 2 && norm(dx).includes(norm(last))));
+}
+
 function studentChecklist(md, scenarios) {
   const names = Object.fromEntries(scenarios.map((s) => [s.id, s.dx]));
   let t = String(md || "").replace(/\r\n?/g, "\n");
@@ -266,8 +277,11 @@ function studentChecklist(md, scenarios) {
     .join("\n")
     .replace(/\s*\((?:I|II)-?\d*\s*대체[^)]*\)/g, "") // "(I-6 대체, 병력청취 소계에 합산)"
     .replace(/\s*—?\s*공통 I-\d+\s*의[^.\n]*칸을 대신한다\.?/g, "")
-    .replace(/\(([a-z]{2,}-[a-z0-9-]+(?:,\s*[a-z]{2,}-[a-z0-9-]+)*)\)/g, (m, ids) =>
-      "(" + ids.split(/,\s*/).map((id) => names[id] || id).join(", ") + ")")
+    .replace(/\(([a-z]{2,}-[a-z0-9-]+(?:,\s*[a-z]{2,}-[a-z0-9-]+)*)\)/g, (m, list, at, all) => {
+      const ids = list.split(/,\s*/);
+      if (ids.length === 1 && names[ids[0]] && namedAlready(all.slice(Math.max(0, at - 40), at).split("\n").pop(), names[ids[0]])) return "";
+      return "(" + ids.map((id) => (names[id] ? bareDx(names[id]) : id)).join(", ") + ")";
+    })
     .replace(/\b([a-z]{2,}-[a-z0-9-]+)\b/g, (m) => names[m] || m)
     .replace(/^(\s*)- \[[ xX]\] /gm, "$1- ");
 }
@@ -300,6 +314,13 @@ for (const [name, t] of topics) {
     const dxs = new Set(scenarios.map((s) => s.dx));
     const stale = (guide.compare?.rows || []).filter((r) => !dxs.has(r.dx)).map((r) => r.dx);
     if (stale.length) console.log(`!! ${key}: 가이드 비교표의 진단이 카드에 없음 — ${stale.join(", ")}`);
+    // 진단별 검사·치료 표(plan)는 있는 주제만. 있으면 카드의 진단을 하나도 빠뜨리지 않아야 한다.
+    if (guide.plan) {
+      const has = new Set(guide.plan.map((r) => r.dx));
+      const gone = [...dxs].filter((dx) => !has.has(dx));
+      const extra = [...has].filter((dx) => !dxs.has(dx));
+      if (gone.length || extra.length) console.log(`!! ${key}: 진단별 검사·치료 표가 카드와 다름 — 빠짐 ${gone.join(", ") || "없음"}, 남음 ${extra.join(", ") || "없음"}`);
+    }
   }
   // 용어 통일 — 카드·가이드에 "갑상선"과 "갑상샘"이 섞여 있어 학생 화면에서는 표준 용어 "갑상샘"으로 맞춘다.
   write(join(OUT, key + ".json"), unifyTerms(JSON.stringify({ name, key, scenarios, checklist, commonChecklist: !own, guide, exams: examsOf(key) }, null, 1)));

@@ -5,9 +5,10 @@ import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { matchTopic, normalizeTopic, TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { buildDeck, dueCards, review, frontHtml, backHtml, nextText, cardLabel, INTERVALS } from "./flashcards.js";
 import { mergeFlashStates, pruneFlashState, sameFlashState } from "./flashSync.js";
-import { parseEvalItems, findReason } from "./export.js";
+import { parseEvalItems, findReason, downloadText } from "./export.js";
 import { splitCoaching } from "./coaching.js";
 import { SECTIONS, isFriendRecord } from "./scoring.js";
+import { topicBlocks, setBlocks, blocksToDocx, blocksToHtml, docName } from "./studyDoc.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => escapeHtml(String(s ?? ""));
@@ -100,6 +101,7 @@ function jumpNav(d) {
     g.summary && ["st-summary", "한눈에"],
     (g.script?.length && ["st-script", "면담 순서"]) || (g.flow?.length && ["st-flow", "면담 흐름"]),
     g.compare?.rows?.length && ["st-compare", "비교표"],
+    g.plan?.length && ["st-plan", "검사·치료"],
     g.pitfalls?.length && ["st-pitfalls", "놓치기 쉬운 것"],
     d.exams?.length && ["st-exams", "진찰 방법"],
     ["st-matrix", "단서 비교"],
@@ -192,6 +194,12 @@ function guideHtml(g, key = "") {
         ? `<p class="hint">± 표시 소견은 환자에 따라 있을 수도, 없을 수도 있습니다. 없다고 진단을 버리지 마세요.</p>`
         : "")
     : "";
+  // 진단별 검사와 치료 — 채점표 마무리 칸(검사 계획·치료·교육)을 진단마다 한 줄로. 있는 주제만(2026-12-22).
+  const plan = g.plan?.length
+    ? `<div class="table-wrap"><table class="guide-compare"><thead><tr><th>진단</th><th>검사</th><th>치료와 교육</th></tr></thead><tbody>` +
+      g.plan.map((r) => `<tr><th>${esc(r.dx)}</th><td data-label="검사">${esc(r.tests)}</td><td data-label="치료와 교육">${esc(r.tx)}</td></tr>`).join("") +
+      `</tbody></table></div>`
+    : "";
   const pit = (g.pitfalls || []).length ? `<ul class="guide-pitfalls">${g.pitfalls.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
   return (
     `<h3 id="st-summary">한눈에 보기</h3>${summary}` +
@@ -206,6 +214,7 @@ function guideHtml(g, key = "") {
         `<div class="table-wrap"><table class="study-table flow-table"><colgroup><col class="c-step"><col class="c-ask"><col class="c-if"><col class="c-dx"></colgroup><thead><tr><th>단계</th><th>이렇게 묻는다</th><th>이런 답이면</th><th>생각할 진단</th></tr></thead><tbody>${flow}</tbody></table></div>`
       : "") +
     (compare ? `<h3 id="st-compare">${situ ? "상황별 비교표" : "감별 비교표"}</h3>${compare}` : "") +
+    (plan ? `<h3 id="st-plan">진단별 검사와 치료</h3>${plan}` : "") +
     (pit ? `<h3 id="st-pitfalls">놓치기 쉬운 것</h3>${pit}` : "")
   );
 }
@@ -226,6 +235,11 @@ function examCardHtml(e, open = false) {
     `</details>`
   );
 }
+
+// 파일로 받기 단추 — 주제 화면과 시험 대비 세트 화면이 같이 쓴다. what 은 "topic" 또는 "set".
+const fileButtons = (what) =>
+  `<span class="st-files"><button type="button" class="btn ghost small" data-file="pdf" data-file-of="${what}" title="인쇄 창이 열리면 PDF로 저장을 고르세요">PDF로 저장</button>` +
+  `<button type="button" class="btn ghost small" data-file="docx" data-file-of="${what}">Word 파일</button></span>`;
 
 // 가리기 모드 — 면담 순서의 해설·배제 질환을 가리고 질문을 눌러 하나씩 확인한다. 켜 둔 상태는 이 브라우저에만 기억한다.
 const HIDE_KEY = "cpx.study.hide";
@@ -365,6 +379,34 @@ function saveFlashState(uid, st) {
 // 카드 칸 → 채점문 항목 이름(지난번 근거 찾기용). 핵심 진찰 수기는 1·2 둘 다 본다.
 const ITEM_LABELS = Object.fromEntries(SECTIONS.flatMap((s) => s.items.map(([k, l]) => [k, [l]])));
 ITEM_LABELS.pe1 = ["핵심 진찰 수기 1", "핵심 진찰 수기 2"];
+
+// 인쇄(PDF 로 저장) — 문서를 #printDoc 에 넣고 화면의 나머지는 인쇄에서 뺀다(style.css 의 .printing-study).
+// 저장할 때 파일 이름으로 쓰이도록 쪽 제목을 잠깐 바꾼다.
+function printDoc(name, html) {
+  let box = $("printDoc");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "printDoc";
+    document.body.appendChild(box);
+  }
+  box.innerHTML = html;
+  const root = document.documentElement;
+  const title = document.title;
+  document.title = name;
+  root.classList.add("printing-study");
+  let timer = null;
+  const done = () => {
+    clearTimeout(timer);
+    window.removeEventListener("afterprint", done);
+    root.classList.remove("printing-study");
+    if (document.title === name) document.title = title;
+    box.innerHTML = "";
+  };
+  window.addEventListener("afterprint", done);
+  window.print();
+  // afterprint 를 안 쏘는 브라우저 대비. 아이폰은 인쇄 창이 떠 있는 동안에도 스크립트가 돌아, 짧으면 미리보기가 비어 버린다.
+  timer = setTimeout(done, 120000);
+}
 
 // flashCloud — { load(uid) → Promise<cards|null>, save(uid, cards) → Promise } (app.js, Firestore flashState/{uid}).
 export function initStudyTab({ onStartInterview, canInterview, getRecords, loadEval, getUid, flashCloud } = {}) {
@@ -646,7 +688,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
           `<span class="st-setbar-btns">${flashEntryHtml()}<button type="button" class="btn ghost small" data-exams>진찰 방법 모음</button></span></div>` +
           (set
             ? `<div class="st-setbar"><b>${esc(set.label)} ${shown.length}개 주제</b>` +
-              `<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></div>` +
+              `<span class="st-setbar-btns">${fileButtons("set")}<button type="button" class="btn ghost small" data-set-clear>전체 주제 보기</button></span></div>` +
               gridHtml(shown, getRecords ? getRecords() : [], { flat: true })
             : gridHtml(topics, getRecords ? getRecords() : []) + khpiHtml(topics))
         : `<p class="hint">주제를 고르면 감별 진단과 진단마다 핵심 단서, 채점표가 나옵니다.</p>`;
@@ -669,6 +711,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
       body.innerHTML =
         `<button type="button" class="btn ghost small st-back" id="stBack">← 주제 목록</button>` +
         `<h2 class="st-title">${esc(topicName)}</h2><p class="hint st-title-sub">${dxWord(d.key)} ${d.scenarios.length}가지</p>` +
+        fileButtons("topic") +
         jumpNav(d) +
         (d.guide
           ? guideHtml(d.guide, d.key)
@@ -685,6 +728,32 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     } catch (err) {
       body.innerHTML = `<p class="err">이 주제의 공부 자료를 불러오지 못했습니다.</p>`;
       console.warn("공부 자료 실패", key, err);
+    }
+  }
+
+  // ---------- 파일로 받기 (studyDoc.js) ----------
+  async function fileBlocks(what) {
+    if (what === "topic") return { title: current.name, blocks: topicBlocks(current, current.exams?.length ? await getExams() : []) };
+    const set = EXAM_SETS[setFilter];
+    const keys = set.topics.map((n) => topics.find((t) => t.name === n)?.key).filter(Boolean);
+    const [exams, ...list] = await Promise.all([getExams(), ...keys.map(getTopic)]);
+    const title = `${set.label} ${list.length}개 주제`;
+    return { title, blocks: setBlocks(title, list, exams) };
+  }
+  async function saveFile(btn) {
+    const { file, fileOf } = btn.dataset;
+    if (btn.disabled || (fileOf === "topic" ? !current : !EXAM_SETS[setFilter])) return;
+    btn.disabled = true;
+    try {
+      const { title, blocks } = await fileBlocks(fileOf);
+      const name = docName(title);
+      if (file === "docx") downloadText(`${name}.docx`, blocksToDocx(blocks, title), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      else printDoc(name, blocksToHtml(blocks));
+    } catch (err) {
+      console.warn("공부 자료 파일 만들기 실패", err);
+      alert("파일을 만들지 못했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -761,6 +830,8 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
       box.querySelectorAll(".mx-dx-btn").forEach((b) => b.classList.toggle("on", b === dx));
       box.querySelectorAll(".mx-one").forEach((dl) => dl.classList.toggle("on", dl.dataset.i === dx.dataset.mxDx));
     }
+    const fileBtn = e.target.closest("[data-file]");
+    if (fileBtn) saveFile(fileBtn);
     if (e.target.closest("[data-exams]")) {
       showExams();
       window.scrollTo({ top: 0 });

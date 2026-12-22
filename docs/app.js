@@ -1185,6 +1185,7 @@ $("btnSaveMd").addEventListener("click", async () => {
 $("btnSavePdf").addEventListener("click", () => {
   if (!currentDetail) return;
   // 인쇄물에는 채점 결과와 문진 전사를 함께 담는다 (style.css 의 .printing 규칙).
+  document.documentElement.classList.remove("printing-study"); // 공부 자료 인쇄가 끝났다는 신호를 못 받은 경우
   document.documentElement.classList.add("printing");
   const done = () => {
     document.documentElement.classList.remove("printing");

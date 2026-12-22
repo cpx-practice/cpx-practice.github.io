@@ -908,6 +908,37 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .md .table-scroll { overflow: visible; }
 }
 
+/* 공부 자료 파일로 받기 — 인쇄용 문서(#printDoc)는 화면에 내지 않고, 인쇄할 때 이것만 남긴다(study.js printDoc). */
+.st-files { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.st-title-sub + .st-files { margin-bottom: 10px; }
+#printDoc { display: none; }
+@media print {
+  .printing-study body > *:not(#printDoc) { display: none !important; }
+  .printing-study body > #printDoc { display: block !important; }
+  #printDoc { color: #000; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; font-size: 10pt; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+  #printDoc h1, #printDoc h2, #printDoc h3 { color: #12355b; margin: 0 0 6px; break-after: avoid; }
+  #printDoc h1 { font-size: 18pt; }
+  #printDoc h1.pd-page { break-before: page; }
+  #printDoc h2 { font-size: 13pt; margin-top: 18px; padding-bottom: 3px; border-bottom: 1px solid #b8c0cc; }
+  #printDoc h3 { font-size: 11pt; margin-top: 12px; color: #1f2933; }
+  #printDoc p { margin: 0 0 4px; }
+  #printDoc p.pd-label { margin-top: 6px; break-after: avoid; }
+  #printDoc p.pd-indent { margin-left: 18px; }
+  #printDoc ul { margin: 0 0 6px; padding-left: 18px; list-style: disc; }
+  #printDoc li { margin: 0 0 2px; break-inside: avoid; }
+  #printDoc .pd-muted { color: #4b5563; font-size: 9pt; }
+  #printDoc .pd-danger { color: #b42318; }
+  #printDoc div.pd-danger { font-size: 9pt; }
+  #printDoc .pd-q { display: flex; gap: 6px; margin: 0 0 6px; break-inside: avoid; }
+  #printDoc .pd-n { flex: 0 0 22px; }
+  #printDoc table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 4px 0 10px; font-size: 9pt; }
+  #printDoc th, #printDoc td { border: 1px solid #b8c0cc; padding: 3px 6px; text-align: left; vertical-align: top; }
+  #printDoc th, #printDoc td { color: #000; background: none; font-size: 9pt; letter-spacing: 0; white-space: normal; } /* 화면 표의 nowrap·색을 되돌린다 */
+  #printDoc th { background: #eef2f7; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printDoc thead { display: table-header-group; }
+  #printDoc tr { break-inside: avoid; }
+}
+
 /* ---------- 오류 제보 ---------- */
 #viewReport { display: flex; flex-direction: column; gap: 18px; }
 
