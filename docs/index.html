@@ -140,7 +140,7 @@
             <ul>
               <li>항상 저장: 케이스 주제, 점수(총점·병력청취·신체진찰·환자-의사 관계), 등급, 총평, 채점 결과 전문</li>
               <li>선택 저장: <strong>문진 대화 전문</strong> — 환자와 주고받은 내용을 그대로 보관해 나중에 복기할 수 있습니다</li>
-              <li>문진 대화와 채점 결과 전문은 본인만 볼 수 있습니다. 관리자는 기록 목록(날짜·주제·점수·총평·내 메모)까지 볼 수 있습니다. 탈퇴(계정과 기록 삭제)를 원하면 오류 제보로 알려 주세요</li>
+              <li>기록은 본인 계정에서만 보입니다. 탈퇴(계정과 기록 삭제)를 원하면 오류 제보로 알려 주세요</li>
             </ul>
             <label class="check">
               <input type="checkbox" id="registerConsent" checked />
@@ -151,7 +151,6 @@
           <button type="submit" class="btn primary">가입하기</button>
           <p class="err" id="registerErr"></p>
         </form>
-        <p class="hint auth-ai-note">AI 면담에 적은 말은 환자 답과 채점을 만들기 위해 외부 AI 서비스(Cloudflare·Google 등)로 보내집니다. 실제 환자 정보나 개인정보는 적지 마세요.</p>
       </div>
       </div>
     </section>
@@ -741,7 +740,7 @@
             <li>
               <div>
                 <div class="sl-title">문진 대화 저장</div>
-                <div class="sl-desc">끄면 이후 면담부터 점수와 총평만 저장합니다. 이미 저장된 대화는 기록 탭에서 그 기록을 지우면 함께 지워집니다. 저장과 별개로 면담 중에 적은 말은 답과 채점을 만들기 위해 외부 AI 서비스로 보내지니, 실제 환자 정보나 개인정보는 적지 마세요.</div>
+                <div class="sl-desc">끄면 이후 면담부터 점수와 총평만 저장합니다. 이미 저장된 대화는 기록 탭에서 그 기록을 지우면 함께 지워집니다.</div>
               </div>
               <label class="check sl-toggle"><input type="checkbox" id="setConsent" aria-label="문진 대화 저장" /><span>켜짐</span></label>
             </li>
