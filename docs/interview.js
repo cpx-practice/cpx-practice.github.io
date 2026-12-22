@@ -1461,7 +1461,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           changes = serverAudit.changes;
         } else {
           changes = reconcileRecord(record, history.slice(0, -1)).concat(
-            auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic), vitals: doorNow && doorNow.vitals, age: doorNow && doorNow.age })
+            auditMarks(record, history.slice(0, -1), { redFlagQs: await redFlagQuestions(topicLabel || record.topic), vitals: doorNow && doorNow.vitals, age: doorNow && doorNow.age, text: shown })
           );
         }
         shown = reconcileNarrative(shown, record, history.slice(0, -1), changes);
