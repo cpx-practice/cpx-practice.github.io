@@ -529,10 +529,12 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
         return;
       }
       // 말로만 면담인데 아무 말 없이 인식이 끝났다(브라우저가 몇 초 조용하면 스스로 끊는다) — 몇 번까지는 다시 듣는다.
-      if (handsFree && wantListen && restarts < 3 && (!recError || recError === "no-speech")) {
+      // 다른 앱이 잠깐 끊은 것(aborted)도 다시 듣는다. 권한·장치 오류면 오류 안내를 그대로 둔다.
+      const quiet = !recError || recError === "no-speech" || recError === "aborted";
+      if (handsFree && wantListen && restarts < 3 && quiet) {
         restarts++;
         startListening({ auto: true });
-      } else if (handsFree && wantListen && (!recError || recError === "no-speech")) {
+      } else if (handsFree && wantListen && quiet) {
         status("말소리가 들리지 않아 듣기를 멈췄습니다. 🎤를 눌러 다시 말해 주세요.");
       }
     };

@@ -1341,9 +1341,14 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   }
 
   $("btnStartInterview").addEventListener("click", async (e) => {
-    if (e.isTrusted) mock = null; // 학생이 직접 누른 시작은 보통 면담이다(모의고사는 코드가 누른다)
+    // 모의고사는 코드가 누른다. 학생이 직접 눌렀으면 보통 면담이지만, 모의고사 문제를 여는 데 실패해 그대로 다시 누른 것이면 모의고사를 잇는다.
+    if (e.isTrusted && mock && mock.retryTopic !== topicSelect.value) mock = null;
     const dropSaved = !resumeBox.classList.contains("hidden");
-    if (dropSaved && !confirm("끝나지 않은 면담이 있습니다. 버리고 새로 시작할까요?\n이어서 하려면 취소한 뒤 \"이어서 하기\"를 누르세요.")) return;
+    if (dropSaved && !confirm("끝나지 않은 면담이 있습니다. 버리고 새로 시작할까요?\n이어서 하려면 취소한 뒤 \"이어서 하기\"를 누르세요.")) {
+      mock = null; // 이어서 할 면담은 모의고사 문제가 아니다
+      return;
+    }
+    if (mock) mock.retryTopic = null;
     hideResumeBox();
     voice.unlock(); // 누른 순간에 소리를 열어 둔다(아이폰은 이때가 아니면 환자 목소리가 안 나온다)
     unlockChime();
@@ -1415,6 +1420,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       saveResume();
       voice.listenIfHandsFree(); // 말로만 면담이 켜져 있으면 바로 듣는다(막히면 🎤를 누르라고 안내)
     } catch (err) {
+      if (mock) mock.retryTopic = topicSelect.value;
       offerResume(auth.currentUser);
       startErr.textContent = friendlyStartError(err);
       startErr.classList.remove("hidden");
@@ -1861,6 +1867,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       renderAiSummary();
     }
     hideResumeBox();
+    mock = null; // 시작에 실패한 모의고사가 남아 있어도 이어서 하는 면담은 보통 면담이다
     voice.unlock();
     unlockChime();
     aiSessionId = s.aiSessionId;

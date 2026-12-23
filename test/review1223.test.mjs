@@ -117,3 +117,59 @@ test("복습 카드: 다음 날은 시각과 상관없이 나오고, 볼 날 전
 test("escapeHtml 은 따옴표도 바꾼다", () => {
   assert.equal(escapeHtml(`<b title="x">'`), "&lt;b title=&quot;x&quot;&gt;&#39;");
 });
+
+// ---- 고친 코드를 한 번 더 검토해 찾은 것(2026-12-23) — 위 규칙을 좁히다가 흔한 말까지 막은 곳 ----
+const KNOWN = [
+  u("안녕하세요, 저는 의사 김민수입니다. 성함과 나이가 어떻게 되세요?"), p("박철수, 45세입니다."),
+  u("어디가 불편해서 오셨어요?"), p("배가 아파서요."),
+  u("언제부터 아프셨어요?"), p("사흘 전부터요."),
+  u("체중이 줄지는 않으셨어요?"), p("아니요."),
+];
+const change = (h, key, over) => auditMarks(rec(over, "급성 복통"), h).find((c) => c.key === key);
+
+test("진찰하면서 덧붙인 '언제든·얼마나·때문에'가 있어도 진찰 시작이다", () => {
+  for (const t of [
+    "배를 눌러 볼게요. 언제든 아프면 말씀해 주세요.",
+    "배를 눌러 볼게요. 얼마나 아프신지 말씀해 주세요.",
+    "복통 때문에 배를 눌러 보겠습니다. 불편하시면 말씀해 주세요.",
+    "몇 가지 진찰을 하겠습니다. 배를 눌러 볼게요.",
+  ]) assert.ok(isExamStart(t), t);
+  for (const t of ["배 쪽 좀 볼게요. 언제부터 아프셨는지 말씀해 주세요.", "증상을 먼저 볼게요."]) assert.ok(!isExamStart(t), t);
+});
+
+test("'오늘 가능하세요?', '동의하세요?'로 끝난 검사 계획도 말한 검사로 본다", () => {
+  for (const t of ["복부 CT 검사를 하려고 하는데 오늘 가능하세요?", "복부 CT 검사를 받으셔야 하는데 동의하세요?"]) {
+    const r = { ...rec(), missedRequired: "복부 CT" };
+    reconcileRecord(r, [u(t), p("네."), u("평가")]);
+    assert.equal(r.missedRequired, "", t);
+  }
+});
+
+test("'확인할 건데 괜찮으시겠어요?'도 진찰 허락이고, 문진 중에 혈압을 먼저 재도 뒤의 허락을 센다", () => {
+  const act = [u("진찰"), p("(진찰을 시작합니다.)"), u("(복부 촉진)"), p("(우하복부에 압통이 있다.)"), u("평가")];
+  for (const t of ["이제 신체검진을 시작하겠습니다. 복부를 확인할 건데 괜찮으시겠어요?", "배를 확인해 보려고 하는데 괜찮으실까요?", "배를 좀 확인하고 싶은데 괜찮으세요?"]) {
+    assert.equal(change([...KNOWN, u(t), p("네."), ...act], "consent"), undefined, t);
+  }
+  const vitalsFirst = [...KNOWN.slice(0, 4), u("혈압 먼저 재겠습니다."), p("(혈압 120/80)"), ...KNOWN.slice(4), u("배를 진찰할 텐데 눌러 봐도 될까요? 불편하시면 말씀해 주세요."), p("네."), u("배를 눌러 볼게요."), p("(우하복부에 압통이 있다.)"), u("평가")];
+  assert.equal(change(vitalsFirst, "consent"), undefined);
+});
+
+test("마침표 없이 쓴 악화 안내도 안내다", () => {
+  const talk = (t) => [...KNOWN, u("진찰"), p("(진찰을 시작합니다.)"), u("(복부 촉진)"), p("(압통이 있다.)"), u("피검사를 할게요. 오늘 받으실 수 있으세요?"), p("네."), u(t), p("네."), u("평가")];
+  for (const t of ["더 심해지면 바로 전화 주세요", "심해지시면 바로 진료 받으세요", "통증이 악화되면 바로 말해 주세요", "다음 주에 외래로 오시라고 예약했어요"]) assert.equal(change(talk(t), "safety"), undefined, t);
+  for (const t of ["누우면 더 심해지세요", "밤에 더 심해지세요?"]) assert.ok(change(talk(t), "safety"), t);
+});
+
+test("기간을 묻는 '몇 개월 됐어요'는 환자 확인이 아니고, 혈압을 다시 재겠다는 말은 요약이 아니다", () => {
+  for (const t of ["기침한 지 몇 개월 됐어요?", "임신 몇 개월이에요?"]) assert.ok(!CHECKS.idCheck.test(t), t);
+  for (const t of ["아기가 몇 개월 됐어요?", "지금 몇 개월이에요?"]) assert.ok(CHECKS.idCheck.test(t), t);
+  assert.ok(!CHECKS.summary.test("혈압은 다시 확인할게요."));
+  assert.ok(CHECKS.summary.test("다시 한번 확인할게요. 사흘 전부터 아프셨고 열도 났어요."));
+});
+
+test("기대·걱정을 바로 묻는 말은 ICE 질문이다", () => {
+  const raised = (e, c) => auditMarks(rec({ ice: "△" }), [u("원인이 뭐라고 생각하세요?"), p("네."), u(c), p("네."), u(e), p("네."), u("평가")]).some((x) => x.key === "ice" && x.to === "O");
+  assert.ok(raised("어떤 도움을 받을 수 있을 거라고 기대하세요?", "걱정되는 게 있으세요?"));
+  assert.ok(raised("바라시는 게 있으세요?", "특히 불안하세요?"));
+  assert.ok(!raised("바라시는 게 있으세요?", "요즘 불안하세요?"));
+});
