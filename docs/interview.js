@@ -14,7 +14,7 @@
 // 채점이 끝나면 plugin 업로드와 같은 모양의 문서를 records/recordDetails 에 직접 쓴다
 // (여기는 브라우저 세션이라 Firebase Auth 로 이미 로그인돼 있으므로 워커를 거칠 필요가 없다).
 
-import { doc, collection, setDoc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, collection, setDoc, getDoc, updateDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { memoBoxHtml, activateMemoBox, bindMemo } from "./myMemo.js";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { TOPICS, TOPIC_GROUPS, hasNoPhysicalExam } from "./topics.js";
@@ -32,7 +32,7 @@ import { interviewHint, hintText } from "./hint.js";
 import { applyMarkChanges, reopenText, freeCountText } from "./export.js";
 import { claimConfig, mergeCloud, cloudPayload } from "./aikeys.js";
 import { initVoice } from "./voice.js";
-import { timeChime } from "./chime.js";
+import { timeChime, unlockChime } from "./chime.js";
 import { doorBodyHtml, doorSummary, vitalsShort } from "./doorView.js";
 import { RESUME_KEY, buildResumeState, readResumeState, resumeSummary } from "./ivResume.js";
 
@@ -94,6 +94,9 @@ const PROVIDERS = {
   },
 };
 const MAX_TURNS = 80; // 학생 메시지 기준. 버그로 인한 무한루프 등으로부터의 안전장치일 뿐 — 비용은 학생 본인 몫이라 낮게 잡을 이유는 없다.
+const START_TIMEOUT_MS = 30000; // 면담 시작·상태 확인 요청(AI 답을 기다리지 않는 요청)의 상한
+const CONSENT_WAIT_MS = 1500; // 저장 앞에서 전사 저장 동의를 서버에서 다시 읽는 데 기다리는 시간
+const SAVE_SLOW_MS = 6000; // 이만큼 지나도 기록 저장이 안 끝나면 연결 안내를 보인다
 const $ = (id) => document.getElementById(id);
 
 // 전사 변환(transcriptReply)은 evalRecord.js 로 옮겼다. 예전 import 경로를 위해 다시 내보낸다.
@@ -115,9 +118,14 @@ export async function studyDoc(topic) {
   if (studyCache.has(name)) return studyCache.get(name);
   let d = null;
   try {
-    const idx = await (await fetch("study/index.json")).json();
+    const get = async (url) => {
+      const res = await fetch(url, { cache: "no-cache" }); // 배포 뒤 옛 자료로 채점 확인·예시를 만들지 않게(공부 탭과 같게)
+      if (!res.ok) throw new Error(`study_${res.status}`);
+      return res.json();
+    };
+    const idx = await get("study/index.json");
     const t = (idx.topics || []).find((x) => x.name === name);
-    if (t) d = await (await fetch(`study/${t.key}.json`)).json();
+    if (t) d = await get(`study/${t.key}.json`);
   } catch (err) {
     console.warn("공부 자료를 불러오지 못함", err);
     return null;
@@ -126,7 +134,7 @@ export async function studyDoc(topic) {
   return d;
 }
 
-export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getFeatures, onMockLeave }) {
+export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getFeatures, onMockLeave, getConsent }) {
   const keyPanel = $("ivKeyPanel");
   const startPanel = $("ivStartPanel");
   const chatPanel = $("ivChatPanel");
@@ -229,7 +237,12 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (!cfg.keys.gemini) {
       try {
         const legacy = localStorage.getItem(LEGACY_GEMINI_KEY);
-        if (legacy) cfg.keys.gemini = legacy;
+        if (legacy) {
+          // 옮긴 뒤에는 옛 자리를 비운다 — 남겨 두면 한 브라우저를 나눠 쓰는 다음 사람 설정에 앞사람 키가 들어갔다(2026-12-23 검수).
+          cfg.keys.gemini = legacy;
+          localStorage.setItem(CONFIG_STORAGE, JSON.stringify(cfg));
+          localStorage.removeItem(LEGACY_GEMINI_KEY);
+        }
       } catch {
         /* 무시 */
       }
@@ -634,7 +647,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   function addBubble(role, text) {
     finishTyping?.(); // 앞 말풍선이 아직 나오는 중이면 마저 다 보여 준다
-    hideOlderMessages(); // 시험 모드 — 새 말이 오면 지난 말은 가린다
+    if (role !== "__note") hideOlderMessages(); // 시험 모드 — 새 말이 오면 지난 말은 가린다
     const row = document.createElement("div");
     if (role === "__walkout") {
       row.className = "iv-msg iv-note iv-walkout";
@@ -927,6 +940,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       method: "POST",
       headers,
       body: JSON.stringify(payload || {}),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(START_TIMEOUT_MS) : undefined, // 응답 없이 멈추면 시작 단추가 잠긴 채 남는다
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -961,6 +975,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     if (code === "not_approved") return "관리자 승인 후에 쓸 수 있습니다.";
     if (code === "email_unverified") return "이메일 인증을 마친 계정만 키 없이 AI 면담을 쓸 수 있습니다. 아래 \"인증 메일 보내기\"를 누르고, 받은 메일의 링크를 누른 뒤 \"인증했어요\"를 눌러 주세요.";
     if (code === "session_expired") return "면담 세션이 만료됐습니다. \"나가기\"를 눌러 새로 시작해주세요.";
+    if (code === "eval_unreadable") return "채점 결과를 읽지 못했습니다. 면담은 그대로 있으니 \"평가\"를 한 번 더 눌러 주세요.";
     if (code === "ai_busy") return "AI 서버가 잠시 혼잡합니다. 방금 보낸 말을 입력창에 다시 넣어 두었으니, 잠시 후 다시 보내주세요.";
     if (code === "ai_not_configured") return "지금은 키 없이 면담을 쓸 수 없습니다. \"AI 변경\"에서 Gemini(무료 키) 등을 골라 주세요.";
     return null;
@@ -1055,6 +1070,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   const callers = {
     async free() {
       const user = auth.currentUser;
+      const run = sessionId;
       const data = await postJson(
         endpoint + "/interview/ai/chat",
         user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {},
@@ -1066,6 +1082,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         }
       );
       if (!data?.reply) throw emptyResponse();
+      if (sessionId !== run) return data.reply; // 나간 면담의 늦은 답 — 새 면담의 값을 덮지 않는다
       lastReplySig = data.sig ? { raw: data.reply, sig: data.sig } : null;
       // 평가 턴이면 워커가 같은 보정 규칙(scoring.js 사본)으로 마크·점수를 맞춰 함께 보낸다 — 화면 버전에 따라 점수가 갈리지 않게.
       lastServerAudit = data.audit || null;
@@ -1185,7 +1202,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
 
   // 두 AI(Workers AI·운영자 Gemini)가 모두 소진돼 면담이 끊기게 됐을 때 — 본인 Gemini 키로 같은 면담을 이어간다.
   // 소진이 확인된 경우에만 서버가 전체 프롬프트를 내려준다 (/interview/ai/handoff). 성공하면 true.
-  async function handoffToOwnKey() {
+  async function handoffToOwnKey(stale) {
     hideTyping();
     addBubble("__note", "오늘 무료 AI 한도가 모두 소진됐습니다. 내 Gemini 키가 있으면 이 면담을 이어서 진행할 수 있습니다.");
     if (!config.keys.gemini) {
@@ -1197,32 +1214,40 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     let data;
     try {
       data = await callWorker("/interview/ai/handoff", { sessionId: aiSessionId }, { withAuth: true });
-    } catch {
-      addBubble("__note", "면담을 이어가지 못했습니다. \"나가기\"를 눌러 새로 시작해주세요.");
+    } catch (e) {
+      // 두 AI 가 잠깐 함께 막혔을 뿐 한도가 남아 있으면 서버가 not_exhausted 로 답한다 — 다시 보내면 된다.
+      addBubble(
+        "__note",
+        e?.data?.error === "not_exhausted"
+          ? "AI 서버가 잠깐 붐볐습니다. 방금 한 말을 다시 보내 주세요."
+          : "내 키로 이어가지 못했습니다. 잠시 후 방금 한 말을 다시 보내 보세요."
+      );
       return false;
     }
+    if (stale()) return false;
     systemPrompt = data.systemPrompt;
     safetySettings = data.safetySettings || safetySettings;
     workerModel = null; // 무료 모드에서 받아 둔 Workers AI 모델 id 가 Gemini 모델명으로 새어 들어가지 않게 (getModel 참고)
     config.provider = "gemini";
     saveConfig();
+    clearResume(true);
     renderAiSummary();
     addBubble("__note", "내 Gemini 키로 이어서 진행합니다.");
     showTyping();
     return true;
   }
 
-  async function callAI() {
+  async function callAI(stale = () => false) {
     try {
-      return await callAIOnce();
+      return await callAIOnce(stale);
     } catch (err) {
-      if (!(currentProvider() === "free" && aiSessionId && err.status === 429 && freeErrorCode(err) === "daily_budget_exhausted")) throw err;
-      if (!(await handoffToOwnKey())) throw err;
+      if (!(currentProvider() === "free" && aiSessionId && err.status === 429 && freeErrorCode(err) === "daily_budget_exhausted") || stale()) throw err;
+      if (!(await handoffToOwnKey(stale))) throw err;
       return callAIOnce(); // 이제 제공자는 gemini
     }
   }
 
-  async function callAIOnce() {
+  async function callAIOnce(stale = () => false) {
     const provider = currentProvider();
     const primary = getModel();
     const models = [primary, ...(PROVIDERS[provider].fallbacks || []).filter((m) => m !== primary)];
@@ -1242,6 +1267,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
           if (attempt >= limit) break;
           ivStatus.textContent = "환자가 답하는 중... (서버 혼잡, 재시도 중)";
           await sleep(backoffs[attempt]);
+          if (stale()) throw err;
         }
       }
       if (mi < models.length - 1) ivStatus.textContent = `환자가 답하는 중... (${models[mi + 1]} 로 전환)`;
@@ -1314,12 +1340,24 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     startAlt.classList.remove("hidden");
   }
 
-  $("btnStartInterview").addEventListener("click", async () => {
+  $("btnStartInterview").addEventListener("click", async (e) => {
+    // 모의고사는 코드가 누른다. 학생이 직접 눌렀으면 보통 면담이지만, 모의고사 문제를 여는 데 실패해 그대로 다시 누른 것이면 모의고사를 잇는다.
+    if (e.isTrusted && mock && mock.retryTopic !== topicSelect.value) mock = null;
+    const dropSaved = !resumeBox.classList.contains("hidden");
+    if (dropSaved && !confirm("끝나지 않은 면담이 있습니다. 버리고 새로 시작할까요?\n이어서 하려면 취소한 뒤 \"이어서 하기\"를 누르세요.")) {
+      mock = null; // 이어서 할 면담은 모의고사 문제가 아니다
+      return;
+    }
+    if (mock) mock.retryTopic = null;
+    hideResumeBox();
     voice.unlock(); // 누른 순간에 소리를 열어 둔다(아이폰은 이때가 아니면 환자 목소리가 안 나온다)
+    unlockChime();
     startErr.classList.add("hidden");
     startAlt.classList.add("hidden");
     const btn = $("btnStartInterview");
+    const btnText = btn.textContent;
     btn.disabled = true;
+    btn.textContent = "준비하는 중…";
     try {
       const payload = { topic: topicSelect.value || undefined };
       // 모의고사 세트 — "정답 질환으로"면 서버가 세트에 정해 둔 시나리오로 연다.
@@ -1378,16 +1416,19 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       showChatPanel();
       ivInput.focus();
       lastSpeaker = data.speaker ?? null;
-      hideResumeBox();
+      if (dropSaved) clearResume(); // 버리기로 한 면담(본인 키·모의고사는 덮어쓰지 않으므로 여기서 지운다)
       saveResume();
       voice.listenIfHandsFree(); // 말로만 면담이 켜져 있으면 바로 듣는다(막히면 🎤를 누르라고 안내)
     } catch (err) {
+      if (mock) mock.retryTopic = topicSelect.value;
+      offerResume(auth.currentUser);
       startErr.textContent = friendlyStartError(err);
       startErr.classList.remove("hidden");
       if (isFree() && ["daily_budget_exhausted", "user_daily_limit"].includes(err?.data?.error)) offerOwnKey();
       if (isFree() && err?.data?.error === "email_unverified") offerEmailVerify();
     } finally {
       btn.disabled = false;
+      btn.textContent = btnText;
     }
   });
 
@@ -1398,8 +1439,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       if (history.length) addBubble("__note", "이 면담은 끝났습니다. 위의 \"나가기\"를 눌러 새 면담을 시작해주세요.");
       return;
     }
-    if (history.filter((h) => h.role === "user").length >= MAX_TURNS) {
-      addBubble("__note", "이 면담은 길이 제한에 도달했습니다. \"나가기\"를 눌러 새로 시작해주세요.");
+    if (text.trim() !== "평가" && history.filter((h) => h.role === "user").length >= MAX_TURNS) {
+      addBubble("__note", "이 면담은 길이 제한에 도달했습니다. \"평가\"를 눌러 결과를 받으세요.");
       return;
     }
     if (walkedOut && text.trim() !== "평가") {
@@ -1411,6 +1452,8 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const run = sessionId;
     const stale = () => sessionId !== run || !systemPrompt;
     sending = true;
+    lastServerAudit = null;
+    lastReplySig = null;
     $("btnIvSend").disabled = true;
     voice.stop(); // 읽던 환자 답·듣던 마이크를 멈춘다
     if (!history.length) foldDoorOnSmallScreen();
@@ -1423,7 +1466,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     try {
       // 모델이 학생 신호어("평가"/"진찰")를 환자 답 끝에 스스로 붙이는 경우가 있어 지운다.
       const clean = (r) => r.replace(/(\n\s*(평가|진찰)\s*)+$/, "").trim();
-      let reply = clean(await callAI());
+      let reply = clean(await callAI(stale));
       if (stale()) return;
       // 학생이 "평가"를 치지 않았는데 모델이 요약·마무리 인사를 보고 혼자 채점을 시작하는 일이
       // 있었다 (Gemma 4). 채점은 "평가" 입력에만 허용한다 — 한 번은 요청에만 안내를 덧붙여
@@ -1434,7 +1477,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         const original = last.text;
         last.text = `${original}\n\n(아직 "평가" 신호가 아닙니다. 채점하지 말고 환자로서 이 말에 대답하세요.)`;
         try {
-          reply = clean(await callAI());
+          reply = clean(await callAI(stale));
         } finally {
           last.text = original;
         }
@@ -1506,10 +1549,17 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
         // 이 면담은 끝 — 새로 시작해야 다음 메시지가 된다. 저장을 기다리지 않고 바로 끝낸다. 예전에는 저장이 느리면 그동안
         // "저장되지 않습니다" 확인창이 뜨고, 다음 문제로 넘어가도 보내기가 잠겨 있었다(2026-12-23 점검).
         systemPrompt = null;
+        clearResume(true);
         saveEvaluated(record, shown, run);
       } else if (WALKOUT_REPLY.test(shown.trim())) {
         addBubble("__walkout", shown.trim().replace(/^\(|\)$/g, ""));
         setWalkedOut(true);
+      } else if (isEvalCue && looksLikeEvaluation(shown)) {
+        // 채점문은 왔는데 기록 블록이 없거나 깨졌다 — 점수·기록이 남지 않는다. "평가"와 이 채점문을 대화에서 빼야
+        // 다시 누른 "평가"를 서버가 같은 대화의 재평가로 받는다(2026-12-23 검수).
+        history.splice(-2);
+        addBubble("__note", shown);
+        addBubble("__note", "채점표를 읽지 못해 점수와 기록이 남지 않았습니다. \"평가\"를 한 번 더 눌러 주세요.");
       } else {
         addBubble("환자", shown);
         // 다 읽은 뒤(읽어 주기가 꺼져 있으면 바로) 말로만 면담이면 다시 듣는다.
@@ -1521,9 +1571,9 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       ivStatus.textContent = "";
       console.warn("면담 응답 실패", { status: err.status, timeout: !!err.timeout, body: String(err.bodyText || "").slice(0, 300) });
       history.pop(); // 실패한 학생 턴은 대화 맥락에서 뺀다 (다시 보내면 중복되지 않게)
-      // 지연으로 실패한 말은 입력창에 돌려줘서 다시 보내기만 하면 되게 한다.
+      // 실패한 말은 입력창에 돌려줘서 다시 보내기만 하면 되게 한다(신호어는 단추로 다시 누르면 된다 — 지연 안내에는 "넣어 두었다"고 적혀 있어 그대로 돌려준다).
       const delayed = err.timeout || (isFree() && /"ai_timeout"|"ai_busy"/.test(err.bodyText || ""));
-      if (delayed && !ivInput.value) ivInput.value = text;
+      if (!ivInput.value && (delayed || !/^(평가|진찰)$/.test(text.trim()))) ivInput.value = text;
       if (err.message === "empty_response") {
         addBubble("__note", "환자 역할 응답이 비어 왔습니다" + (err.blockReason ? ` (사유: ${err.blockReason})` : "") + ". 다시 시도해주세요.");
       } else {
@@ -1585,7 +1635,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const inProgress = systemPrompt && history.some((h) => h.role === "user");
     if (inProgress && !confirm("면담을 나갈까요?\n평가를 받기 전에 나가면 이 면담은 저장되지 않습니다.")) return;
     systemPrompt = null;
-    clearResume();
+    clearResume(true);
     showStartPanel();
     // 모의고사 중에 나가면 모의고사를 끝내고 시작했던 홈 화면으로 돌아간다 (면담 시작 화면에 남으면 어리둥절하다).
     // 마지막 문제의 결과 창에서 나갈 때도 같다. "다음 문제"로 넘어가는 중에는 그대로 둔다.
@@ -1603,13 +1653,22 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   async function saveEvaluated(record, evalText, run) {
     let savedId = null;
     let failed = false;
+    // 연결이 끊겨 있으면 저장은 기기에 쌓인 채 끝나지 않는다 — 기다리는 이유를 알린다.
+    const slow = setTimeout(() => {
+      const state = sessionId === run && evalDone && $("ivResultBody").querySelector("[data-memo-status]");
+      if (state) state.textContent = "인터넷 연결이 약해 아직 저장하지 못했습니다. 연결되면 저장되니 그때까지 로그아웃하지 마세요.";
+    }, SAVE_SLOW_MS);
     try {
       savedId = await saveRecord(record, evalText);
     } catch (err) {
       failed = true;
       console.warn("기록 저장 실패", err?.code || err?.message);
     }
-    if (sessionId !== run || !evalDone) return;
+    clearTimeout(slow);
+    if (sessionId !== run || !evalDone) {
+      if (failed) alert("방금 끝낸 면담의 채점 결과를 기록에 저장하지 못했습니다.");
+      return;
+    }
     if (failed) {
       const msg = "채점은 끝났지만 기록에 저장하지 못했습니다. 면담을 나가면 다시 볼 수 없으니 필요한 내용은 따로 적어 두세요.";
       const state = $("ivResultBody").querySelector("[data-memo-status]");
@@ -1628,12 +1687,14 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     const script = buildTranscript(history);
     const meta = { topicLabel, sessionId, aiModel: `${currentProvider()}/${lastModelUsed || getModel()}` };
 
-    let consent = false;
+    // 전사 저장 동의는 서버 값을 잠깐만 기다리고, 늦으면 로그인할 때 읽어 둔 값을 쓴다 —
+    // 끊긴 상태의 getDoc 은 10초쯤 걸려 그 사이 창을 닫으면 기록이 통째로 사라졌다(2026-12-23 검수).
+    let consent = !!(getConsent && getConsent());
     try {
-      const prof = await getDoc(doc(db, "users", user.uid));
-      consent = prof.exists() && prof.data().consentTranscript === true;
+      const prof = await Promise.race([getDoc(doc(db, "users", user.uid)), sleep(CONSENT_WAIT_MS)]);
+      if (prof) consent = prof.exists() && prof.data().consentTranscript === true;
     } catch {
-      /* 못 읽으면 보수적으로 저장 안 함 */
+      consent = false; // 못 읽으면 보수적으로 저장 안 함
     }
 
     const docId = doc(collection(db, "records")).id;
@@ -1647,9 +1708,11 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       createdAt: serverTimestamp(),
       chunk: chunkText,
     });
-    // 본문을 먼저 쓴다 — 목록(records)에 보이는데 열면 본문이 없는 기록이 생기지 않게.
-    await setDoc(doc(db, "recordDetails", docId), detail);
-    await setDoc(doc(db, "records", docId), rec);
+    // 본문과 목록을 한 묶음으로 쓴다 — 하나씩 기다리면 끊긴 상태에서 본문만 기기에 쌓이고 목록은 영영 안 올라갔다.
+    const batch = writeBatch(db);
+    batch.set(doc(db, "recordDetails", docId), detail);
+    batch.set(doc(db, "records", docId), rec);
+    await batch.commit();
     return docId;
   }
 
@@ -1721,8 +1784,10 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 본인 키 면담은 환자 설정(진단 포함)을 브라우저에 더 오래 남기지 않으려고, 모의고사는 문제 순서를 되살릴 수 없어 저장하지 않는다.
   let lastSpeaker = null;
   const resumeBox = $("ivResume");
-  function clearResume() {
+  function clearResume(mine = false) {
     try {
+      // 다른 탭의 면담은 지우지 않는다
+      if (mine && JSON.parse(localStorage.getItem(RESUME_KEY) || "null")?.sessionId !== sessionId) return;
       localStorage.removeItem(RESUME_KEY);
     } catch {
       /* 저장소를 못 쓰는 브라우저 */
@@ -1732,7 +1797,7 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
   // 답을 못 받은 마지막 말이 빠진 대화로 저장본을 덮어썼다.
   let unloading = false;
   function saveResume() {
-    if (unloading) return;
+    if (unloading || !systemPrompt) return; // 이 탭에 진행 중인 면담이 없으면 저장본을 건드리지 않는다
     const user = auth.currentUser;
     const state = systemPrompt && !mock && isFree() && user
       ? buildResumeState({
@@ -1753,7 +1818,6 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
       : null;
     try {
       if (state) localStorage.setItem(RESUME_KEY, JSON.stringify(state));
-      else localStorage.removeItem(RESUME_KEY);
     } catch {
       /* 저장소가 가득 찼거나 막힌 브라우저 — 이어하기만 안 될 뿐 면담은 그대로 */
     }
@@ -1797,8 +1861,15 @@ export function initInterviewTab({ db, auth, endpoint, onStudy, getRecords, getF
     });
   }
   function resumeInterview(s) {
+    if (!isFree()) {
+      config.provider = "free";
+      saveConfig();
+      renderAiSummary();
+    }
     hideResumeBox();
+    mock = null; // 시작에 실패한 모의고사가 남아 있어도 이어서 하는 면담은 보통 면담이다
     voice.unlock();
+    unlockChime();
     aiSessionId = s.aiSessionId;
     freeModel = s.freeModel || "";
     systemPrompt = "(server)";

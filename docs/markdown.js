@@ -6,7 +6,8 @@
 export function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str;
-  return div.innerHTML;
+  // 따옴표도 바꾼다 — title="…" 같은 속성 자리에 쓰는 화면이 있다(홈 막대, 2026-12-23 검수).
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 export function renderMarkdown(md) {

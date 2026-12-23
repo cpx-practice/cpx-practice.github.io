@@ -103,7 +103,7 @@ test("코칭 '놓친 단서': 칸을 읽고, 인용한 환자 말을 대화 줄�
   assert.equal(missedCueTurn(rows, talk), 1);
   const html = coachingHtml(rows, { talk });
   assert.match(html, /iv-coach-row cue/);
-  assert.match(html, /<button[^>]*data-turn="1"[^>]*>“?"?요즘 회사 일 때문에/);
+  assert.match(html, /<button[^>]*data-turn="1"[^>]*>“?(?:"|&quot;)?요즘 회사 일 때문에/);
   assert.doesNotMatch(coachingHtml(rows), /data-turn/); // 대화가 없으면 글자 그대로
   assert.equal(missedCueTurn(rows, [u("x"), a("다른 말")]), null); // 대화에 없는 인용은 잇지 않는다
   assert.match(talkHtml(talk, { flagTurn: 1 }), /data-line="1"><span class="iv-flag"/);

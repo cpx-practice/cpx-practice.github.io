@@ -104,7 +104,8 @@ function fillOnce(text, vars) {
 }
 
 // 카드 작성자가 모델에게 남긴 지시문은 학생이 읽을 글이 아니다.
-const DIRECTIVE = /인물 카드|덮어쓴다|변주|반드시|필수|모델|프롬프트|슬롯|그대로 쓴다|로 읽는다|맞춘다|채운다/;
+// "반드시"·"필수"는 넣지 않는다 — "관계만 하면 반드시 비쳐요"(자궁경부암) 같은 환자 말이 통째로 지워졌다(2026-12-23 검수).
+const DIRECTIVE = /인물 카드|덮어쓴다|변주|채점표 필수 칸|모델|프롬프트|슬롯|그대로 쓴다|로 읽는다|맞춘다|채운다/;
 function clean(text) {
   return String(text ?? "")
     .split(/(?<=[.。])\s+/)
@@ -121,7 +122,10 @@ const nonEmpty = (s) => s && !EMPTY.test(s.trim());
 const NORMAL = /^(정상|특이\s*소견\s*없|없음|없다|음성|만져지지 않는다|들리지 않는다)|(?:정상|없음|없다|없고|음성|특이소견 없음)\.?$/;
 // 끝이 "없다"로 끝나도 앞에 이상 소견이 있으면(… 통증이 있고 반대쪽은 없다) 정상으로 보지 않는다.
 const ABNORMAL = /(?:있(?:고|다|으며|는데|음)|떨어지|감소|저하|항진|커져 있(?!지)|부어 있(?!지)|약하(?!지)|둔하(?!지)|창백하다|확장되어 있(?!지))(?!\s*(?:없|않))/;
-const isNormal = (t) => NORMAL.test(t) && !ABNORMAL.test(t);
+// 절마다 본다 — "한쪽에 압통성 종괴, 반대쪽은 정상"처럼 정상으로 끝나는 이상 소견이 통째로 빠졌다(2026-12-23 검수).
+const OK_CLAUSE = /^(?!.*(?:이차성징|가리키기|노란빛)).*(?:없|않|못 (?:듣|느)|정상|음성|대칭|깨끗|부드럽|맑|명료|규칙적|잘 (?:만져|들리)|양호|일치|맞(?:다|고|으며)|협조|유지|통과|보존|투명|평탄|매끈|논리적|50 백분위수)/;
+const clauses = (t) => t.split(/(?<=[.。])\s+|\s\/\s|,\s+|(?<=(?:으나|지만|고|며|는데))\s+/).map((x) => x.trim()).filter(Boolean);
+const isNormal = (t) => NORMAL.test(t) && !ABNORMAL.test(t) && clauses(t).every((c) => OK_CLAUSE.test(c));
 const SKIP_FINDING = /동의|설명|전신 외관/;
 // 신체계측은 BMI 가 정상 범위를 벗어날 때만 단서로 보여 준다.
 const bmiOf = (t) => Number((String(t).match(/BMI\s*(\d+(?:\.\d+)?)|체질량지수\s*(\d+(?:\.\d+)?)/) || []).slice(1).find(Boolean));
@@ -217,7 +221,7 @@ function scenarioClues(s) {
   const flags = [];
   for (const [q, a] of Object.entries(s.redFlags || {})) {
     const ans = f(a);
-    if (!ans || /^(아뇨|아니|없|그런 (건|적)|안 |전혀)/.test(ans.trim())) continue;
+    if (!ans || /^(아뇨|아니|없|그런 (건|적)|안 (?:해|먹|피|마|가|그)|전혀)/.test(ans.trim())) continue;
     flags.push({ q: f(q), a: ans });
   }
   return {
@@ -228,10 +232,10 @@ function scenarioClues(s) {
     hpi,
     positive: pos,
     negative: neg,
-    flags: flags.slice(0, 8),
+    flags,
     history,
     vitals: vitalClues(s.pe?.vitals),
-    pe: pe.slice(0, 10),
+    pe,
     ...(peNotes.length ? { peNotes } : {}),
   };
 }

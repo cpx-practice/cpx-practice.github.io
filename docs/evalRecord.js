@@ -28,18 +28,19 @@ export function stripMetaNotes(text) {
   return String(text || "").replace(META_NOTE, "").trim();
 }
 
-/** 답 안의 ```cpx-record``` JSON. 없거나 못 읽으면 null. */
+/** 답 안의 ```cpx-record``` JSON. 없거나 못 읽으면 null. 울타리가 json 이거나 끝 쉼표가 남은 것까지는 읽는다(워커 evalAudit.js readRecord 와 같은 기준). */
 export function extractRecord(text) {
-  const m = /```cpx-record\s*([\s\S]*?)```/.exec(text || "");
+  const m = /```(?:cpx-record|json)\s*([\s\S]*?)(?:```|$)/.exec(text || "");
   if (!m) return null;
   try {
-    return JSON.parse(m[1].trim());
+    const r = JSON.parse(m[1].trim().replace(/,(\s*[}\]])/g, "$1"));
+    return r && typeof r === "object" && !Array.isArray(r) ? r : null;
   } catch {
     return null;
   }
 }
 export function stripRecordBlock(text) {
-  return (text || "").replace(/```cpx-record[\s\S]*?```/, "").trim();
+  return (text || "").replace(/```(?:cpx-record|json)[\s\S]*?(?:```|$)/, "").trim();
 }
 
 // 평가처럼 생긴 답인지 — 기록 블록 없이 즉흥 평가문을 환자 말풍선에 쓰는 일도 있었다.
@@ -80,6 +81,8 @@ export function parseTranscript(script) {
  * 저장할 두 문서. createdAt 은 호출하는 쪽이 서버 시각(serverTimestamp)을 넘긴다 — 규칙이 서버 시각만 받는다.
  * chunk 는 긴 글을 조각내는 함수(image.js chunkText).
  */
+// AI 가 쓴 글이 규칙(firestore.rules records) 한도를 넘거나 글이 아니면 기록 전체가 거절된다 — 길이·모양을 맞춘다.
+const text = (v, max) => String(Array.isArray(v) ? v.join(" ") : v ?? "").slice(0, max);
 export function buildRecordDocs({ uid, record, evalText, script, consent, topicLabel, sessionId, aiModel, createdAt, chunk }) {
   const detail = { uid, createdAt };
   if (evalText) detail.evaluationChunks = chunk(evalText);
@@ -88,9 +91,9 @@ export function buildRecordDocs({ uid, record, evalText, script, consent, topicL
   const rec = {
     uid,
     source: "web",
-    topic: record.topic || topicLabel || "무작위",
-    grade: record.grade || "",
-    note: record.summary || "",
+    topic: text(record.topic, 100) || topicLabel || "무작위",
+    grade: text(record.grade, 40),
+    note: text(record.summary, 2000),
     hasEvaluation: !!evalText,
     hasTranscript: !!(consent && script),
     sessionId: sessionId || "",

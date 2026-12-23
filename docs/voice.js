@@ -96,8 +96,8 @@ export function joinResults(results) {
   let text = "";
   for (let i = 0; i < results.length; i++) {
     const seg = String(results[i][0].transcript || "");
-    const prev = text.trim();
-    if (prev && seg.trim().startsWith(prev)) text = seg;
+    const bare = (t) => t.replace(/\s+/g, ""); // "언제 부터" → "언제부터 그러셨어요"처럼 띄어쓰기만 고쳐 다시 주기도 한다
+    if (text.trim() && bare(seg).startsWith(bare(text))) text = seg;
     else text += seg;
   }
   return text;
@@ -357,6 +357,7 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
     if (!ttsOn) return Promise.resolve();
     const parts = speechChunks(speakableText(text));
     if (!parts.length) return Promise.resolve();
+    dropListening(); // 환자 목소리를 마이크가 받아 적지 않게
     stopSpeaking();
     const done = new Promise((r) => (speechDone = r));
     if (neuralUsable() && neuralState() === "ready") speakNeural(parts, speakSeq);
@@ -528,10 +529,12 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
         return;
       }
       // 말로만 면담인데 아무 말 없이 인식이 끝났다(브라우저가 몇 초 조용하면 스스로 끊는다) — 몇 번까지는 다시 듣는다.
-      if (handsFree && wantListen && restarts < 3) {
+      // 다른 앱이 잠깐 끊은 것(aborted)도 다시 듣는다. 권한·장치 오류면 오류 안내를 그대로 둔다.
+      const quiet = !recError || recError === "no-speech" || recError === "aborted";
+      if (handsFree && wantListen && restarts < 3 && quiet) {
         restarts++;
         startListening({ auto: true });
-      } else if (handsFree && wantListen) {
+      } else if (handsFree && wantListen && quiet) {
         status("말소리가 들리지 않아 듣기를 멈췄습니다. 🎤를 눌러 다시 말해 주세요.");
       }
     };
@@ -544,6 +547,21 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       status("음성 인식을 시작하지 못했습니다. 글자로 입력해 주세요.");
       console.warn("음성 인식 시작 실패", err);
     }
+  }
+  // 듣던 것을 버린다 — 이미 보낸 말이나 환자 목소리가 입력칸에 다시 들어오지 않게.
+  function dropListening() {
+    const r = rec;
+    rec = null;
+    clearSilence();
+    if (r) {
+      r.onresult = r.onerror = r.onend = null;
+      try {
+        r.abort();
+      } catch {
+        /* 무시 */
+      }
+    }
+    if (listening) setMic(false);
   }
   function stopListening() {
     try {
@@ -575,7 +593,7 @@ export function initVoice({ input, micButton, ttsToggle, ttsWrap, ttsNote, onSta
       autoSending = false;
       wantListen = false;
       if (ttsOn) unlockAudio(); // 보내기를 누른 순간 — 아이폰에서 이어질 환자 목소리를 낼 수 있게
-      if (listening) stopListening();
+      dropListening();
     },
     // 환자 답이 끝난 뒤(읽어 주기가 켜져 있으면 다 읽은 뒤) — 말로만 면담이면 다시 듣는다.
     listenIfHandsFree() {

@@ -5,7 +5,7 @@
 
 사이트 주소는 **https://cpxpert.web.app** (Firebase Hosting) 입니다.
 
-## 기능 한눈에 (2026-12-11 기준)
+## 기능 한눈에 (2026-12-23 기준)
 
 | 기능 | 어디서 | 하는 일 |
 |---|---|---|
@@ -14,9 +14,9 @@
 | 시간 제한·알림 소리 | 면담 시작 화면 | 10·12·15분. 끝나기 2분 전과 끝날 때 짧은 소리와 진동 (`docs/chime.js`) |
 | 말로 면담 | 면담 화면 | 🎤 음성 입력, 환자 목소리 읽어 주기, 말로만 면담(자동 보내기·다시 듣기). 모두 브라우저 안에서 처리 (`docs/voice.js`, `docs/neuralVoice.js`) |
 | 항목별 채점·대화 확인 보정 | 평가 창 | 병력 60·진찰 20·관계 20. AI 마크를 대화와 맞춰 다시 계산 (`docs/scoring.js`, 워커에 사본) |
-| 임상추론 코칭 | 평가 창 | 감별진단·검사·처치·설명 세 칸 조언, 점수와 무관 (`docs/coaching.js`) |
+| 임상추론 코칭 | 평가 창 | 감별진단·검사·처치·설명·놓친 단서·다음엔 다섯 칸 조언, 점수와 무관 (`docs/coaching.js`) |
 | 놓친 항목 예시 질문 | 평가 창·기록 상세·친구 연습 | X·△ 항목 아래에 아직 묻지 않은 질문과 이유를 접어서 표시. 공부 자료의 면담 순서에서 고르고 AI 는 안 씀 (`docs/askExamples.js`) |
-| 놓친 항목 카드 | 공부 탭·평가 창·홈 | X·△ 받은 항목을 간격 반복 카드로 복습. 진도는 브라우저 localStorage (`docs/flashcards.js`) |
+| 놓친 항목 카드 | 공부 탭·평가 창·홈 | X·△ 받은 항목을 간격 반복 카드로 복습. 진도는 브라우저와 계정(`flashState/{uid}`)에 함께 저장 (`docs/flashcards.js`, `docs/flashSync.js`) |
 | 공부 가이드 | 공부 탭 | 주제별 감별표·채점표 항목·진찰 방법 카드, 나쁜 소식 전하기 SPIKES 가이드 (`docs/study/`, 워커 카드에서 자동 생성) |
 | 공부 자료 파일로 받기 | 공부 탭 | 주제 하나, 또는 ICM 대비 10개 묶음의 요약본(질문·비교표·진찰·검사와 치료)을 Word(.docx)로 받거나 인쇄 창에서 PDF 로 저장 (`docs/studyDoc.js`, 라이브러리 없음) |
 | 친구 연습 | 홈·면담 시작 화면 | AI 없이 사람이 환자·채점자. 학생 기기는 방 코드로 `door.html` 의 지시문만 봄 (`docs/friend.js`) |
@@ -45,15 +45,16 @@
 
 | 무엇을 | 어떻게 |
 |---|---|
-| Firestore 규칙·색인 | `firebase deploy --only firestore` — CLI 설치 완료 (아래 참고) |
-| 웹앱 호스팅 | **GitHub Pages** — `docs/` 를 푸시하면 자동. Firebase Hosting 은 안 씁니다 |
-| Cloudflare 워커 | cpx-worker 저장소에서 `./deploy.sh` — REST API 로 직접 (wrangler 미사용) |
+| 웹앱 호스팅 | **Firebase Hosting** — `docs/` 나 `firebase.json` 이 `main` 에 합쳐지면 `deploy-hosting.yml` 이 테스트 뒤 자동 배포 |
+| Firestore 규칙·색인 | `firestore.rules`·`firestore.indexes.json` 이 `main` 에 합쳐지면 `deploy-rules.yml` 이 자동 배포 |
+| Cloudflare 워커 | cpx-worker 저장소의 `main` 에 합쳐지면 그쪽 GitHub Actions 가 자동 배포 |
 
-셋 다 명령으로 끝납니다. 워커 쪽 사정은 cpx-worker 저장소의 README 를 보세요.
+셋 다 **`main` 에 머지하는 것이 곧 운영 배포**입니다. 워커 쪽 사정은 cpx-worker 저장소의 README 를 보세요.
+사이트와 워커를 함께 고쳤으면 사이트를 먼저 합칩니다(예전 워커와도 돌아가게 만들어 둡니다).
 
-### 규칙·색인은 CLI로 배포합니다 (2026-08-28 설정)
+### 손으로 배포해야 할 때 (CLI)
 
-작업 PC에는 firebase-tools 를 깔아뒀습니다. 콘솔에 붙여넣지 않고 명령 한 줄로 배포합니다.
+자동 배포가 막혔을 때 씁니다. 작업 PC에는 firebase-tools 를 깔아뒀습니다(2026-08-28).
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes
@@ -77,7 +78,7 @@ firebase deploy --only hosting
 옛 GitHub Pages 주소(github.io)는 새 주소로 넘기기만 합니다.
 
 **자동 배포 (2026-12-02~):** `main` 에 `docs/` 나 `firebase.json` 변경이 합쳐지면 GitHub Actions
-(`.github/workflows/deploy-hosting.yml`)가 위 명령을 대신 돌립니다. 비밀값 `FIREBASE_SERVICE_ACCOUNT` 의
+(`.github/workflows/deploy-hosting.yml`)가 `node --test` 를 통과한 뒤 위 명령을 대신 돌립니다. 비밀값 `FIREBASE_SERVICE_ACCOUNT` 의
 서비스 계정에 **Firebase Hosting 관리자** 역할이 있어야 합니다. 급할 때는 위 명령을 손으로 돌려도 됩니다.
 
 > 설치 위치는 `~/.firebase-cli/` 이고 `~/bin/firebase` 래퍼로 부릅니다.
@@ -161,39 +162,28 @@ Blaze로 올리라는 안내가 보여도 **올리지 마세요.** Spark에서�
 | 파일 | 바꿀 것 |
 |---|---|
 | `docs/app.js` | `firebaseConfig` — 1-4에서 복사한 값 |
-| `docs/app.js` | `MARKETPLACE` — 플러그인 GitHub 레포 (`아이디/cpx-marketplace`) |
 | `docs/app.js` | `OWNER_UID` — 관리자 uid. `firestore.rules` 의 `ownerUid()` 와 같아야 합니다 |
 
 ---
 
-## 3. 웹앱 올리기 — GitHub Pages
+## 3. 웹앱 올리기 — Firebase Hosting
 
-Firebase Hosting은 CLI가 있어야 하므로 쓰지 않습니다. GitHub Pages가 무료이고 Node도 필요 없습니다.
+사이트 주소는 **https://cpxpert.web.app** 입니다. `docs/` 폴더를 그대로 올리며, `main` 에 합치면 자동으로 배포됩니다(0장).
+같은 사이트의 `/medmantle/` 은 메드맨틀 저장소가 올리므로, 배포할 때 지금 올라가 있는 파일을 받아 함께 올립니다.
 
-> 지금 사이트 주소는 **https://cpxpert.web.app** (Firebase Hosting, 위 참고)입니다. 아래 github.io 주소는 그쪽으로 넘기기만 합니다.
+옛 주소(지우지 마세요 — 이미 공유된 링크가 죽지 않게 새 주소로 넘기기만 합니다):
 
-옛 주소는 **https://cpx-practice.github.io** 입니다.
-
-주소에서 계정명이 드러나지 않도록 무료 GitHub 조직 `cpx-practice` 를 만들고,
-그 안에 `cpx-practice.github.io` 저장소를 두었습니다. 저장소 이름이 `<조직명>.github.io` 면
-경로 없이 루트에서 서비스됩니다.
-
-- 배포: `main` 에 push → GitHub Pages 자동 (Settings → Pages, 브랜치 `main` / 폴더 `/docs`)
-- 옛 주소 `raphael4040-ash.github.io/cpx-tracker` 는 새 주소로 넘기는 안내 페이지만 남겨
-  이미 공유된 링크가 죽지 않게 해두었습니다. 그 저장소의 Pages 는 끄지 마세요
+- **https://cpx-practice.github.io** — 이 저장소의 GitHub Pages (Settings → Pages, 브랜치 `main` / 폴더 `/docs`)
+- `raphael4040-ash.github.io/cpx-tracker` — 안내 페이지만 남긴 옛 저장소의 Pages
 
 ### 3-1. 승인된 도메인 추가 — 빠뜨리면 로그인이 안 됩니다
 
-Firebase 콘솔 → **Authentication → Settings → 승인된 도메인** → **도메인 추가** →
-`cpx-practice.github.io` 입력. (옛 주소용 `raphael4040-ash.github.io` 도 남겨두면
-혹시 옛 주소로 접속한 사람도 막히지 않습니다.)
+`cpxpert.web.app` 은 Firebase 가 처음부터 넣어 줍니다. 다른 주소를 쓰게 되면 Firebase 콘솔 → **Authentication → Settings →
+승인된 도메인** → **도메인 추가**에서 그 주소를 넣으세요. (옛 주소 `cpx-practice.github.io`·`raphael4040-ash.github.io` 는
+남겨 둡니다.)
 
 이걸 안 하면 사이트는 뜨는데 로그인만 `auth/unauthorized-domain` 으로 막힙니다.
 원인을 짐작하기 어려운 실패라, 주소를 또 옮길 일이 있으면 이 단계를 먼저 하세요.
-
-> 드래그앤드롭이 더 편하면 **Cloudflare Pages**(Workers & Pages → Create → Pages →
-> Upload assets)로 `docs` 폴더를 통째로 올려도 됩니다. 이 경우 승인된 도메인에는
-> `<프로젝트>.pages.dev` 를 추가하세요.
 
 ---
 
@@ -222,13 +212,13 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 | 필드 | 용도 |
 |---|---|
 | `nickname`, `email` | 표시용 |
-| `consentTranscript` | 문진 전사 저장 동의 여부. 워커가 이 값을 보고 전사를 버릴지 결정 |
+| `consentTranscript` | 문진 전사 저장 동의 여부. 이 값이 켜져 있을 때만 브라우저가 전사를 함께 저장합니다 |
 | `tokenVersion` | 연결 코드 무효화용. 올리면 이전 코드가 거부됨 |
 
 ### `records/{id}`
 | 필드 | 용도 |
 |---|---|
-| `uid`, `source` | 소유자, `plugin`(자동 업로드). 2026-08-29 이전 기록에는 `manual`(웹에서 직접 입력)이 섞여 있습니다 |
+| `uid`, `source` | 소유자, `web`(웹 면담·친구 연습). 옛 기록에는 `plugin`(플러그인 자동 업로드, 2026-11 까지)과 `manual`(직접 입력)이 섞여 있습니다 |
 | `topic`, `totalScore`, `historyScore`, `peScore`, `ppiScore`, `grade`, `note` | 점수와 총평 |
 | `evaluationChunks` | 채점 결과 원문. 1500자씩 잘린 문자열 배열 (최대 50조각) |
 | `transcriptChunks` | 문진 전사. 동의한 경우에만 채워짐. 1500자씩 잘린 배열 (최대 500조각) |
@@ -253,10 +243,6 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 |---|---|
 | `docs/index.html` | 화면 뼈대. 홈 / 면담 / 공부 / 기록 / 분석 / 게임 / 친구 연습 / 오류 제보 / 이용 방법 / 설정 (+관리자) |
 | `docs/app.js` | Firebase 인증·구독, 기록 표, 검색·필터·정렬, 기록 상세 모달, 테마 토글, 관리자 화면 |
-
-웹앱은 이제 기록을 만들지 않고 읽고 지우기만 합니다. "직접 입력하기" 폼은 2026-08-29 에 뺐습니다
-— 기록은 전부 플러그인이 올립니다. `firestore.rules` 는 여전히 `source` 로 `manual` 도 받는데,
-지난 기록이 그 값을 갖고 있어서 그대로 뒀습니다.
 | `docs/analytics.js` | 분석 탭 — 영역별 성취율, 케이스별 점수(검색·범위·정렬, 펼치면 회차와 성적 추이) |
 | `docs/export.js` | 기록 한 건을 마크다운으로 바꾸고 파일로 내려주기 |
 | `docs/image.js` | 제보에 붙일 이미지를 브라우저에서 줄이고 조각내기 |
@@ -264,14 +250,16 @@ Cloud Storage 는 쓰지 않습니다. 이 프로젝트에는 버킷이 만들�
 | `docs/style.css` | 색 토큰(라이트/다크), 컴포넌트, 좁은 화면 대응 |
 | `docs/interview.js` | 면담 화면(시작 설정·대화·진찰·평가 요청). 지시문은 `doorView.js`, 결과 창은 `evalView.js` |
 | `docs/scoring.js` | 채점 규칙 원본(대화 확인 보정). 워커 `src/shared/scoring.js` 는 이 파일의 사본 |
-| `docs/coaching.js` | 평가문의 "임상추론 코칭" 세 칸을 찾아 그리기 |
+| `docs/coaching.js` | 평가문의 "임상추론 코칭" 다섯 칸을 찾아 그리기 |
 | `docs/studyDoc.js` | 공부 자료 → 문서 블록 → Word 파일·인쇄용 HTML |
 | `docs/askExamples.js` | 놓친 항목 아래 "이렇게 물어보세요" — 공부 자료에서 아직 안 물은 질문 고르기 |
-| `docs/study.js`, `docs/flashcards.js` | 공부 탭과 놓친 항목 카드(간격 반복, 진도는 localStorage) |
+| `docs/study.js`, `docs/flashcards.js` | 공부 탭과 놓친 항목 카드(간격 반복). 진도는 localStorage 와 계정에 함께 두고 `docs/flashSync.js` 가 합침 |
 | `docs/voice.js`, `docs/neuralVoice.js` | 음성 입력·환자 목소리·말로만 면담 (Web Speech API, WebGPU 기기는 고품질 목소리) |
 | `docs/chime.js` | 시간 제한 2분 전·끝 알림 소리 |
 | `docs/friend.js`, `docs/friendView.js`, `docs/door.html` | 친구 연습(관찰자 채점)과 학생용 지시문 쪽 |
 | `docs/home.js`, `docs/game.js` | 홈 화면, 게임 화면 |
+
+면담이 끝나면 브라우저가 로그인한 계정으로 기록을 직접 씁니다(`docs/evalRecord.js`). "직접 입력하기" 폼은 2026-08-29 에 뺐습니다.
 
 `analytics.js` 는 Firestore 를 직접 만지지 않습니다. `app.js` 가 넘겨준 기록 배열만 받아 계산하므로,
 집계 로직은 브라우저 없이도 노드에서 그대로 불러 검증할 수 있습니다.
@@ -321,11 +309,11 @@ jsPDF 류로 직접 만들지 않은 이유는 한글입니다. 그런 라이브
 `renderAnalytics(rows, { onOpenRecord })` 로 여는 함수를 넘겨주므로 `analytics.js` 는
 모달 마크업을 몰라도 됩니다.
 
-### `docs/topics.js` 는 플러그인 쪽 목록과 짝입니다
+### `docs/topics.js` 는 워커 쪽 목록과 짝입니다
 
 커버리지는 기록의 `topic` 문자열을 케이스 뱅크 이름에 맞춰 셉니다. 그 목록이 `docs/topics.js` 의
-`TOPICS` 이고, 원본은 플러그인의 `skills/start/refs/topics.md` 입니다.
-**스킬에서 케이스를 더하거나 이름을 바꾸면 `topics.js` 도 같이 고쳐야** 합니다.
+`TOPICS` 이고, 원본은 워커 저장소의 `refs/topics.md` 입니다.
+**워커에서 케이스를 더하거나 이름을 바꾸면 `topics.js` 도 같이 고쳐야** 합니다.
 안 고치면 그 기록은 커버리지에서 빠지고, 분석 탭 커버리지 패널 아래에
 "케이스 뱅크에서 이름을 찾지 못한 기록" 으로 이름이 그대로 표시됩니다 — 어긋난 걸 알아채라고 남긴 표시입니다.
 
@@ -346,6 +334,8 @@ jsPDF 류로 직접 만들지 않은 이유는 한글입니다. 그런 라이브
 - 기록 **수정**은 막혀 있습니다(삭제만 가능). 규칙에서 `allow update: if false`.
 - 대시보드가 `onSnapshot` 실시간 구독이라 유저가 수백 명대로 늘면 하루 5만 읽기 한도에
   먼저 닿습니다. 그때는 1회성 조회 + 페이지네이션으로 바꾸세요.
-- 계정 삭제 기능은 아직 없습니다. 요청이 오면 콘솔에서 직접 지워야 합니다.
-- 규칙과 색인을 콘솔에서 손으로 넣었다면, 이 저장소의 `firestore.rules` /
-  `firestore.indexes.json` 을 고칠 때 **콘솔에도 같이 반영**해야 합니다.
+- 학생이 스스로 탈퇴하는 기능은 없습니다. 관리자 화면의 "기록 모두 삭제"와 "삭제"(승인 안 된 계정만)가 기록·프로필·복습 카드
+  상태·게임 랭킹을 지웁니다. 다음은 남으니 요청이 오면 콘솔에서 직접 지우세요: 로그인 계정(Authentication, 이메일),
+  오류 제보(`reports`·`reportImages`, 이메일 포함), 계정에 저장한 API 키(워커 D1 `cpx-store` 의 `aikeys:{uid}`).
+- 규칙과 색인을 콘솔에서 손으로 고쳤다면 이 저장소의 `firestore.rules`·`firestore.indexes.json` 에도 옮겨 적으세요.
+  다음 자동 배포가 저장소의 내용으로 덮어씁니다.

@@ -24,6 +24,16 @@ service cloud.firestore {
     function strOk(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
     function scoreOk(d, k, max) { return !(k in d) || (d[k] is number && d[k] >= 0 && d[k] <= max); }
 
+    // 본인이 쓰는 프로필 칸(changed 에 든 것)의 모양을 못박는다 — 예전에는 이름만 봐서, 가입한 사람이 createdAt·nickname 에 엉뚱한 값을
+    // 넣어 관리자 계정 목록을 통째로 못 그리게 하거나 남의 이메일을 적어 승인받을 수 있었다(2026-12-23 검수).
+    function profileOk(d, changed) {
+      return (!('nickname' in changed) || strOk(d, 'nickname', 100))
+        && (!('email' in changed) || !('email' in d) || d.email == null || d.email == request.auth.token.email)
+        && (!('consentTranscript' in changed) || !('consentTranscript' in d) || d.consentTranscript is bool)
+        && (!('consentAt' in changed) || !('consentAt' in d) || d.consentAt is timestamp)
+        && (!('tokenVersion' in changed) || !('tokenVersion' in d) || d.tokenVersion is int);
+    }
+
     // 오늘(UTC) 날짜 "YYYYMMDD" — 제보 문서 id 에 넣어 하루 건수를 센다.
     function pad2(n) { return (n < 10 ? '0' : '') + string(n); }
     function todayKey() {
@@ -61,21 +71,27 @@ service cloud.firestore {
       // 본인은 승인 상태를 스스로 만들 수 없다 (self-approval 차단).
       allow create: if isSignedIn()
                     && request.auth.uid == userId
-                    && !('approved' in request.resource.data)
-                    && !('aiInterview' in request.resource.data);
+                    && request.resource.data.keys().hasOnly(
+                         ['nickname', 'email', 'consentTranscript', 'consentAt', 'tokenVersion', 'createdAt'])
+                    && (!('createdAt' in request.resource.data)
+                        || request.resource.data.createdAt == request.time)
+                    && profileOk(request.resource.data, request.resource.data.keys());
 
       // 본인이 고칠 수 있는 필드를 화이트리스트로 못박는다.
       allow update: if isSignedIn()
                     && request.auth.uid == userId
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['nickname', 'email', 'consentTranscript',
-                                   'consentAt', 'tokenVersion']);
+                                   'consentAt', 'tokenVersion'])
+                    && profileOk(request.resource.data,
+                                 request.resource.data.diff(resource.data).affectedKeys());
     }
 
     // ---- 놓친 항목 카드 복습 상태 (2026-12-18) ----
     // 폰·PC 가 같은 상태를 보게 본인 것만 읽고 쓴다. cards 는 { 카드 id: { box, at, due } } 지도, 800장까지(docs/flashSync.js).
     match /flashState/{userId} {
       allow read, delete: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if isOwner(); // 탈퇴 요청을 받아 관리자 화면에서 계정을 지울 때
       allow create, update: if isSignedIn()
                     && request.auth.uid == userId
                     && request.resource.data.keys().hasOnly(['cards', 'updatedAt'])
@@ -136,8 +152,9 @@ service cloud.firestore {
     // 기록을 열어보지도 않고 전부 내려받게 된다. 그래서 본문만 따로 뺐다.
     // 문서 id 는 records/{id} 와 같은 값을 쓴다 — 조회가 바로 되고 짝이 분명해진다.
     match /recordDetails/{recordId} {
+      // 본문 문서가 없는 기록(링크로 받은 점수)도 열고 지울 수 있게 "없음"은 허용한다 — 남의 것은 그대로 거절된다.
       allow read, delete: if isSignedIn()
-                           && resource.data.uid == request.auth.uid;
+                           && (resource == null || resource.data.uid == request.auth.uid);
 
       // 관리자는 지우기만 한다 — 다른 계정의 대화 전사·채점 원문은 관리자도 읽지 못한다(기록 모두 삭제용, 2026-12-08).
       allow delete: if isOwner();
@@ -184,8 +201,8 @@ service cloud.firestore {
                         || (request.resource.data.nickname is string
                             && request.resource.data.nickname.size() <= 200))
                     && (!('email' in request.resource.data)
-                        || (request.resource.data.email is string
-                            && request.resource.data.email.size() <= 400))
+                        || request.resource.data.email == ''
+                        || request.resource.data.email == request.auth.token.email)
                     && (!('page' in request.resource.data)
                         || (request.resource.data.page is string
                             && request.resource.data.page.size() <= 200))

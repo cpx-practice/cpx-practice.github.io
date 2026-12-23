@@ -68,6 +68,7 @@ import { parseTranscript } from "./evalRecord.js";
 import { initStudyTab } from "./study.js";
 import { initHomeTab } from "./home.js";
 import { initGameTab } from "./game.js";
+import { RANK_GAMES } from "./gameRank.js";
 import { initFriendTab } from "./friend.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import { TOPICS, matchTopic, hasNoPhysicalExam } from "./topics.js";
@@ -194,6 +195,7 @@ const interviewTab = initInterviewTab({
   getRecords: () => currentRows,
   getFeatures: () => appConfig.features || {},
   onMockLeave: () => activateView("home"),
+  getConsent: () => profile?.consentTranscript === true, // 끊긴 채 기록을 저장할 때 쓰는 동의 값
 });
 
 // 공부 탭 — "이 주제로 면담 시작"은 면담 탭이 보이는 계정에서만 보인다.
@@ -520,6 +522,14 @@ $("btnResetPw").addEventListener("click", async () => {
       loginErr.textContent = "이메일 형식을 확인하세요.";
       return;
     }
+    // 가입 여부만 숨긴다 — 끊김·한도 초과로 메일이 안 나갔는데 "보냈습니다"라고 하면 오지 않는 메일을 기다린다(2026-12-23 검수).
+    if (err?.code !== "auth/user-not-found") {
+      loginErr.textContent =
+        err?.code === "auth/network-request-failed"
+          ? "메일을 보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요."
+          : `지금은 재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도하세요. (${err?.code || "알 수 없는 오류"})`;
+      return;
+    }
   }
   loginErr.textContent = `${email} 로 가입된 계정이 있으면 재설정 메일을 보냈습니다. 받은편지함과 스팸함을 확인하세요.`;
 });
@@ -579,8 +589,11 @@ registerForm.addEventListener("submit", async (e) => {
 });
 
 // 로그아웃은 위쪽 바(넓은 화면)와 설정 화면(모든 화면) 두 곳에 있다.
+let loggingOut = false;
 async function logout(e) {
   e.preventDefault();
+  loggingOut = true; // 아래에서 기기 사본을 지운 뒤 스스로 새로고침한다
+  localStorage.removeItem("cpx-friend-session"); // 친구 연습 저장본(friend.js)에는 계정 표시가 없어 다음 사람에게 이어하기로 나온다
   await signOut(auth);
   // 같은 기기를 다른 사람이 쓸 수 있으니 이 기기에 저장해 둔 기록 사본을 지운다. 지우려면 연결을 먼저 닫아야 해서 새로 불러온다.
   try {
@@ -614,7 +627,9 @@ function readPendingUpload() {
   const topic = TOPICS.find((t) => t.num === topicId);
   if (!topic) return null;
   const toInt = (key) => {
-    const n = Number(params.get(key));
+    const v = params.get(key);
+    if (v === null || !v.trim()) return null; // 빈 값은 0점이 아니라 "없음"
+    const n = Number(v);
     return Number.isFinite(n) ? Math.round(n) : null;
   };
   return {
@@ -676,7 +691,14 @@ function showBootError() {
   bootMsg.appendChild(retry);
   bootMsg.classList.remove("hidden");
 }
+let shownUid = null; // 이 탭 화면에 떠 있는 계정
 onAuthStateChanged(auth, async (user) => {
+  // 다른 탭에서 로그아웃하거나 계정을 바꾸면 이 탭에 앞사람의 기록 창·표가 남았다 — 새로 불러온다(2026-12-23 검수).
+  if (shownUid && user?.uid !== shownUid && !loggingOut) {
+    location.reload();
+    return;
+  }
+  shownUid = user?.uid || null;
   if (unsubscribeRecords) {
     unsubscribeRecords();
     unsubscribeRecords = null;
@@ -1063,15 +1085,17 @@ function renderFriendSummary(rows) {
 async function deleteRecord(id, label) {
   const what = label ? `${label}\n\n이 기록을 삭제할까요?` : "이 기록을 삭제할까요?";
   if (!confirm(`${what} 저장된 전사도 함께 지워집니다.`)) return;
-  // 본문을 먼저 지운다. 반대 순서로 하다 중간에 실패하면 주인 없는 전사가 남는다 —
-  // 지웠다고 생각한 대화가 남아 있는 쪽이, 목록에 흔적이 남는 쪽보다 나쁘다.
-  try {
-    await deleteDoc(doc(db, "recordDetails", id));
-  } catch {
-    // 본문이 아예 없는 구버전 기록이면 여기서 실패하는 것이 정상이다.
-  }
+  // 본문과 목록을 한 묶음으로 지운다 — 차례로 기다리면 연결이 약할 때 본문만 지워지고 목록에는 남았다(2026-12-23 검수).
   detailCache.delete(id);
-  await deleteDoc(doc(db, "records", id));
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "recordDetails", id));
+  batch.delete(doc(db, "records", id));
+  try {
+    await batch.commit();
+  } catch {
+    // 본문이 아예 없는 구버전 기록 — 규칙이 새로 배포되기 전에는 묶음이 거절된다. 목록만 지운다.
+    await deleteDoc(doc(db, "records", id));
+  }
 }
 
 // ---------- 상세 보기 ----------
@@ -1267,8 +1291,12 @@ $("btnSavePdf").addEventListener("click", () => {
   // 인쇄물에는 채점 결과와 문진 전사를 함께 담는다 (style.css 의 .printing 규칙).
   document.documentElement.classList.remove("printing-study"); // 공부 자료 인쇄가 끝났다는 신호를 못 받은 경우
   document.documentElement.classList.add("printing");
+  // 저장되는 PDF 의 기본 파일 이름은 쪽 제목이다 — 그대로 두면 모두 "CPXpert.pdf" 가 된다(공부 자료 인쇄와 같은 방식).
+  const title = document.title;
+  document.title = detailFilename(currentDetail, "pdf").replace(/\.pdf$/, "");
   const done = () => {
     document.documentElement.classList.remove("printing");
+    document.title = title;
     window.removeEventListener("afterprint", done);
   };
   window.addEventListener("afterprint", done);
@@ -1615,12 +1643,15 @@ function watchUsers() {
     rows.sort((a, b) => {
       const wait = (u) => (u.uid !== OWNER_UID && u.approved !== true ? 0 : 1);
       if (wait(a) !== wait(b)) return wait(a) - wait(b);
-      return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+      return joinedAt(b) - joinedAt(a);
     });
     lastUserRows = rows;
     renderUsers(rows);
   });
 }
+// 가입일 — 가입 폼이 먼저 만든 프로필에는 createdAt 이 없어 동의한 시각으로 대신한다.
+const joined = (u) => (typeof u.createdAt?.toDate === "function" ? u.createdAt : u.consentAt);
+const joinedAt = (u) => Number(joined(u)?.seconds) || 0;
 let lastUserRows = [];
 let aiLimits = { defaultLimit: 2, maxLimit: 20, limits: {} }; // 서버(/interview/ai/limits)가 알려 준 계정별 하루 면담 횟수
 
@@ -1647,7 +1678,7 @@ function renderUsers(rows) {
     tr.innerHTML = `
       <td>${escapeHtml(u.nickname || "")}</td>
       <td>${escapeHtml(u.email || "")}</td>
-      <td>${fmtDateTime(u.createdAt)}</td>
+      <td>${fmtDateTime(joined(u))}</td>
       <td>${pill}${!isAdmin && approved && u.aiInterview === false ? ' <span class="status-pill wait">AI 면담 꺼짐</span>' : ""}</td>
       <td class="actions">${
         isAdmin
@@ -1771,7 +1802,7 @@ async function deleteUserAccount(u) {
   if (
     !confirm(
       `${who} 계정을 목록에서 삭제할까요?\n\n` +
-        "프로필·승인 상태·동의 설정이 지워집니다. 이 계정이 남긴 기록은 그대로 남고(먼저 \"기록 모두 삭제\"로 지울 수 있습니다), " +
+        "프로필·승인 상태·동의 설정·복습 카드 상태·게임 랭킹이 지워집니다. 이 계정이 남긴 기록은 그대로 남고(먼저 \"기록 모두 삭제\"로 지울 수 있습니다), " +
         "같은 계정으로 다시 로그인하면 새 가입처럼 승인 대기로 나타납니다."
     )
   )
@@ -1780,6 +1811,13 @@ async function deleteUserAccount(u) {
     await deleteDoc(doc(db, "users", u.uid));
   } catch {
     alert("삭제하지 못했습니다.\n관리자 계정으로 로그인했는지, Firestore 규칙이 배포됐는지 확인해주세요.");
+    return;
+  }
+  // 닉네임이 남에게 보이는 랭킹과 복습 카드 상태도 함께 지운다. 남는 것(로그인 계정·제보·서버에 저장한 키)은 README 5장.
+  const rest = [doc(db, "flashState", u.uid), ...Object.keys(RANK_GAMES).map((g) => doc(rankCol(g), u.uid))];
+  const results = await Promise.allSettled(rest.map((ref) => deleteDoc(ref)));
+  if (results.some((r) => r.status === "rejected")) {
+    alert("계정은 삭제했지만 복습 카드 상태나 게임 랭킹 일부를 지우지 못했습니다. Firebase 콘솔에서 확인해주세요.");
   }
 }
 

@@ -82,7 +82,7 @@ export function itemEvidence(history, opts = {}) {
     const qs = before.filter((x) => QUESTION.test(x.t) && !/^(안녕하세요|안녕하십니까)[.!,\s]*$/.test(x.t));
     if (qs.length) put("hpi", [], `${peStart >= 0 ? "진찰 전" : "면담 중"} 질문 ${qs.length}개`);
     put("ice", pick(all, anyOf(CHECKS.iceIdea, CHECKS.iceConcern, CHECKS.iceExpect)));
-    const flags = Array.isArray(opts.redFlagQs) && opts.redFlagQs.length ? before.filter((x) => redFlagHits(opts.redFlagQs, [x.t]) > 0) : [];
+    const flags = Array.isArray(opts.redFlagQs) && opts.redFlagQs.length ? before.filter((x) => !CHECKS.selfIntro.test(x.t) && !CHECKS.idCheck.test(x.t) && !CHECKS.openQ.test(x.t) && redFlagHits(opts.redFlagQs, [x.t]) > 0) : [];
     const rf = [];
     for (const x of [...flags.map(whole), ...pick(before, CHECKS.weight, 1)]) if (!rf.some((o) => o.t === x.t)) rf.push(x);
     put("redflag", rf.slice(0, MAX_QUOTES));
@@ -95,7 +95,8 @@ export function itemEvidence(history, opts = {}) {
   if (pe.length) {
     // 진찰 신호 바로 앞 말까지 — "진찰하겠습니다, 괜찮으세요?"를 신호 전에 하는 학생이 많다.
     const prev = said.filter((x) => x.i === peStart - 1).map(tp);
-    put("consent", pick([...prev, ...pe.map((x) => ({ t: plain(x.t), h: x.h }))], anyOf(CHECKS.consentPermit, CHECKS.consent), 1));
+    const asked = pick([...prev, ...pe.map((x) => ({ t: plain(x.t), h: x.h }))], CHECKS.consentPermit, 1);
+    put("consent", asked.length ? asked : pick(pe.map((x) => ({ t: plain(x.t), h: x.h })), CHECKS.consent, 1));
     put("vitals", pick(pe, VITALS, 1));
     const acts = pe.filter((x) => (PAREN_EXAM.test(x.t) || CHECKS.examAct.test(x.t)) && !VITALS.test(x.t));
     // 핵심 수기 1·2 는 어느 진찰이 어느 칸인지 말로 가를 수 없어 진찰 동작을 1 칸에 모아 보여 준다.

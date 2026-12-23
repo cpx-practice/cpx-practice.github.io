@@ -5,7 +5,7 @@
 //   → 이 기기에서 환자 카드를 보며 연기하고 채점표 16칸을 누른다 → "채점 끝내기"로 AI 면담과 같은 결과 카드와 기록을 남긴다.
 // AI 를 부르지 않는다. 점수 계산은 scoring.js(scoreRecord), 결과 카드는 evalView.js, 기록 모양은 evalRecord.js 를 그대로 쓴다.
 // 새로고침해도 진행 중인 케이스·채점이 남도록 이 기기 localStorage 에 3시간 둔다(방 코드 유효 시간과 같다).
-import { doc, collection, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, collection, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { TOPICS, TOPIC_GROUPS } from "./topics.js";
 import { escapeHtml as esc, renderMarkdown } from "./markdown.js";
 import { evalCardHtml } from "./evalView.js";
@@ -14,7 +14,7 @@ import { chunkText } from "./image.js";
 import { doorBodyHtml } from "./doorView.js";
 import { cardHtml, checklistHtml, markProgress, initialMarks, clock, friendResult, doorLink, FRIEND_MODEL } from "./friendView.js";
 import { isFriendRecord } from "./scoring.js";
-import { timeChime } from "./chime.js";
+import { timeChime, unlockChime } from "./chime.js";
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = "cpx-friend-session";
@@ -149,7 +149,15 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
   const badNews = () => s && s.topic === "나쁜 소식 전하기";
 
   function openSession() {
-    getStudy?.(s.topic); // 결과의 "이렇게 물어보세요"에 쓸 공부 자료 — 미리 받아 두면 끝낼 때 기다리지 않는다
+    // 결과의 "이렇게 물어보세요"에 쓸 공부 자료 — 미리 받아 두면 끝낼 때 기다리지 않는다.
+    // 세부 기준도 공부 자료의 손질본으로 바꿔 보인다. 서버가 준 것은 AI 채점용 원문이라 시나리오 id 가 섞여 있다.
+    const run = s;
+    getStudy?.(s.topic)?.then?.((d) => {
+      if (d?.checklist && s === run) {
+        $("frTopicCkBody").innerHTML = renderMarkdown(d.checklist);
+        $("frTopicCk").classList.remove("hidden");
+      }
+    });
     $("frTitle").textContent = `친구 연습 · ${s.topic}`;
     const link = s.code ? doorLink(location.origin, s.code) : "";
     $("frCodeBox").innerHTML = s.code
@@ -223,6 +231,8 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     $("frCard").classList.toggle("hidden", name !== "card");
     $("frCheck").classList.toggle("hidden", name !== "check");
     $("frDoor").classList.toggle("hidden", name !== "door");
+    // 지시문은 학생에게 보여 주는 화면이다 — 제목에 주제가 그대로 나와 답을 알려 줬다(2026-12-23 검수).
+    if (s) $("frTitle").textContent = name === "door" ? "면담 지시문" : `친구 연습 · ${s.topic}`;
   }
   sessionEl.querySelector(".fr-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-fr-tab]");
@@ -271,6 +281,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     tick = setInterval(paintTimer, 1000);
   }
   $("btnFrTimer").addEventListener("click", () => {
+    unlockChime();
     if (!s || s.startedAt) return;
     s.startedAt = Date.now();
     chimed.warn = chimed.end = false;
@@ -308,7 +319,8 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     const patient = s.door;
     s = null; // 공부 자료를 기다리는 사이 두 번 눌러 기록이 두 개 남지 않게 먼저 비운다
     persist();
-    const study = getStudy ? await getStudy(topic) : null;
+    // 회선이 멈춰 있어도 결과는 보여 준다 — 공부 자료(예시 문장)는 2.5초까지만 기다린다.
+    const study = getStudy ? await Promise.race([getStudy(topic), new Promise((r) => setTimeout(() => r(null), 2500))]) : null;
     const records = getRecords ? getRecords().filter(isFriendRecord) : null; // 저장 전 목록 — 지난번 친구 연습과 비교(AI 채점과는 견주지 않는다)
     $("frResultBody").innerHTML =
       evalCardHtml({
@@ -331,7 +343,7 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     await saveRecord(record, evalText, topic);
   });
 
-  async function saveRecord(record, evalText, topic) {
+  async function saveRecord(record, evalText, topic, docId = doc(collection(db, "records")).id) {
     const msg = $("frSaveMsg");
     const user = auth.currentUser;
     if (!user) {
@@ -340,7 +352,6 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
     }
     msg.textContent = "기록에 저장하는 중…";
     try {
-      const docId = doc(collection(db, "records")).id;
       const { detail, rec } = buildRecordDocs({
         uid: user.uid,
         record,
@@ -353,11 +364,24 @@ export function initFriendTab({ db, auth, endpoint, getRecords, onStudy, canStud
         createdAt: serverTimestamp(),
         chunk: chunkText,
       });
-      await setDoc(doc(db, "recordDetails", docId), detail);
-      await setDoc(doc(db, "records", docId), rec);
+      // 한 묶음으로 쓴다 — 하나씩 기다리면 끊긴 상태에서 목록 문서가 올라가지 않는다(interview.js saveRecord 와 같은 이유).
+      const batch = writeBatch(db);
+      batch.set(doc(db, "recordDetails", docId), detail);
+      batch.set(doc(db, "records", docId), rec);
+      await batch.commit();
       msg.textContent = "기록 탭에 저장했습니다 (채점한 사람의 계정).";
-    } catch {
-      msg.textContent = "기록에 저장하지 못했습니다. 승인된 계정인지 확인해 주세요.";
+    } catch (err) {
+      console.warn("친구 연습 기록 저장 실패", err?.code || err?.message);
+      msg.textContent =
+        err?.code === "permission-denied"
+          ? "기록에 저장하지 못했습니다. 승인된 계정인지 확인해 주세요. "
+          : "기록에 저장하지 못했습니다. 인터넷 연결을 확인해 주세요. ";
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "btn small";
+      again.textContent = "다시 저장";
+      again.addEventListener("click", () => saveRecord(record, evalText, topic, docId)); // 같은 문서 번호라 두 번 남지 않는다
+      msg.appendChild(again);
     }
   }
 

@@ -17,7 +17,7 @@ export function joinChunks(chunkArray, legacy) {
 }
 
 export function fmtDateTime(ts) {
-  if (!ts || !ts.toDate) return "";
+  if (typeof ts?.toDate !== "function") return "";
   const d = ts.toDate();
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
