@@ -41,7 +41,8 @@ export function splitCoaching(md) {
     const l = lines[end];
     if (STOP.test(l)) break;
     if (!l.trim()) {
-      if (rows.length) break;
+      // 칸 사이에 빈 줄을 넣는 채점문도 있다 — 다음 글 줄이 코칭 칸이면 이어 읽는다.
+      if (rows.length && !ROW.test(lines.slice(end).find((x) => x.trim()) || "")) break;
       continue;
     }
     // "4. 임상추론 코칭" 바로 아래에 "임상추론 코칭"을 한 번 더 쓰는 채점문(Gemma, 2026-12-12·12-14 실면담)이 있었다 —

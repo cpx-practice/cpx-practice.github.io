@@ -39,6 +39,7 @@ function matrixHtml(scenarios) {
     ["악화 요인", (s) => hpi(s, "악화 요인")],
     ["완화 요인", (s) => hpi(s, "완화 요인")],
     ["경과", (s) => hpi(s, "경과")],
+    ["시간 양상", (s) => hpi(s, "시간 양상")],
     // 나쁜 소식 전하기(12) 카드의 단서 — 다른 주제에는 없어 빈 행으로 빠진다.
     ...["상황", "면담 대상", "동행", "이미 아는 것", "전할 소식", "꼭 전할 것", "하면 안 되는 말", "예상 반응", "환자가 묻는 질문"].map((l) => [l, (s) => hpi(s, l)]),
     ["있는 증상", (s) => join(s.positive)],
@@ -476,7 +477,10 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   let examsReady = null;
   function getExams() {
     examsReady ||= fetch("study/exams.json", { cache: "no-cache" })
-      .then((res) => (res.ok ? res.json() : { exams: [] }))
+      .then((res) => {
+        if (!res.ok) throw new Error(`exams_${res.status}`); // 빈 목록을 성공처럼 기억하면 새로고침 전까지 비어 있다
+        return res.json();
+      })
       .then((d) => d.exams || [])
       .catch(() => {
         examsReady = null;
@@ -512,18 +516,26 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     if (!sameFlashState(merged, local)) saveFlashState(u, merged);
     if (!sameFlashState(merged, cloud)) await flashCloud.save(u, merged);
   }
-  async function pullFlash(maxAgeMs = Infinity) {
+  // 받는 중이면 그 약속을 나눠 쓴다 — 예전에는 받기 시작하면서 "받았다"고 적어, 그 사이 카드를 열면 이 기기의 옛 상태로 나오고
+  // 다른 기기에서 미뤄 둔 간격을 덮어썼다(2026-12-23 검수).
+  let flashPulling = null;
+  function pullFlash(maxAgeMs = Infinity) {
     const u = uid();
-    if (!flashCloud || u === "anon") return;
-    if (flashPulled.uid === u && Date.now() - flashPulled.at < maxAgeMs) return;
-    flashPulled = { uid: u, at: Date.now() };
-    try {
-      await syncFlash();
-      refreshFlashBadge();
-    } catch (err) {
-      flashPulled = { uid: "", at: 0 };
-      console.warn("복습 카드 상태 맞추기 실패", err?.code || err?.message);
-    }
+    if (!flashCloud || u === "anon") return Promise.resolve();
+    if (flashPulling?.uid === u) return flashPulling.done;
+    if (flashPulled.uid === u && Date.now() - flashPulled.at < maxAgeMs) return Promise.resolve();
+    const mine = { uid: u };
+    mine.done = syncFlash()
+      .then(() => {
+        flashPulled = { uid: u, at: Date.now() };
+        refreshFlashBadge();
+      })
+      .catch((err) => console.warn("복습 카드 상태 맞추기 실패", err?.code || err?.message))
+      .finally(() => {
+        if (flashPulling === mine) flashPulling = null;
+      });
+    flashPulling = mine;
+    return mine.done;
   }
   function pushFlashSoon() {
     if (!flashCloud) return;
@@ -689,6 +701,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
   async function fetchIndex() {
     try {
       const res = await fetch("study/index.json", { cache: "no-cache" });
+      if (!res.ok) throw new Error(`study_${res.status}`);
       const data = await res.json();
       topics = data.topics || [];
       for (const t of topics) {
@@ -756,7 +769,7 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
         `<h3 id="st-qa">진단별 문답</h3><p class="hint">진단마다 꼭 물어야 하는 질문과 환자의 답입니다.</p>` +
         d.scenarios.map(scenarioCard).join("") +
         `<details class="study-card study-rubric" id="st-rubric"><summary>채점 기준 보기${d.commonChecklist ? " (공통)" : ""}</summary>` +
-        `<p class="hint">면담 뒤 평가에 쓰는 표입니다. 위의 흐름을 익힌 뒤 확인용으로 보세요.</p>` +
+        `<p class="hint">${d.commonChecklist ? "면담 뒤 평가에 쓰는 표입니다." : "면담 뒤 평가에 쓰는 표 가운데 이 주제에만 있는 부분입니다(100점 중 49점). 나머지 51점은 모든 주제가 같습니다 — 도입 5, 환자의 생각·걱정·기대 6, 과거력·약·가족·생활 12, 진찰 동의 3, 활력징후 5, 환자와의 관계(공감·요약·끝인사 등) 20."} 위의 흐름을 익힌 뒤 확인용으로 보세요.</p>` +
         `<div class="study-checklist md">${renderMarkdown(studentChecklist(d.checklist))}</div></details>`;
       if (canInterview && canInterview()) startBtn?.classList.remove("hidden");
     } catch (err) {
@@ -971,6 +984,11 @@ export function initStudyTab({ onStartInterview, canInterview, getRecords, loadE
     },
     // 기록이 바뀌면(처음 불러올 때 포함) 주제 카드의 연습 횟수·점수를 다시 그린다. 주제를 열어 둔 중이면 건드리지 않는다.
     recordsChanged() {
+      // 복습 카드를 보다 새로고침하면 기록이 오기 전에 카드가 0장으로 열린다 — 기록이 오면 다시 만든다.
+      if (flash && !flash.done && !flash.cards.length) {
+        startFlash(false);
+        return;
+      }
       if (topics.length && listShown()) redrawList(); // 진찰 모음·복습 카드를 보는 중이면 건드리지 않는다
     },
     // 면담 결과 창의 "복습" 링크가 부른다 — 주제 이름(카드의 topic)으로 주제를 고르고, 가이드의 해당 부분으로 내려간다.

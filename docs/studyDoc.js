@@ -57,6 +57,7 @@ function askTable(script, situ) {
   for (const cat of script) {
     if (COMMON_CATS.has(cat.title)) continue;
     rows.push({ group: cat.title });
+    if (cat.note) rows.push({ wide: [run(cat.note, { c: "muted" })] }); // 묻는 순서 안내 — 화면에는 있는데 파일에서 빠져 있었다
     const bare = []; // 해설이 없는 질문은 빈칸을 남기지 않게 그 묶음 끝에 한 줄로 모은다
     for (const x of cat.qs || []) {
       const ext = (x.ext || []).join(", ");

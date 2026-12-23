@@ -7,6 +7,11 @@ import { SECTIONS, cleanMarks, BAD_NEWS_LABELS } from "./scoring.js";
 import { matchTopic } from "./topics.js";
 
 const DAY = 24 * 60 * 60 * 1000;
+const dayStart = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+const addDays = (ms, n) => {
+  const d = new Date(dayStart(ms));
+  return d.setDate(d.getDate() + n);
+};
 /** 상자 번호별 다음 복습까지의 날 수. "알았어요"면 한 칸 올라가고, "다시 볼래요"면 0(오늘 다시). */
 export const INTERVALS = [0, 1, 3, 7, 14, 30];
 /** 한 번에 넘기는 카드 수. 많이 놓쳤어도 한 번에 끝낼 만큼만. */
@@ -168,7 +173,10 @@ export function review(state, card, knew, now = Date.now()) {
   const prev = state && state[card.id];
   const fresh = !prev || (card.lastMiss && card.lastMiss.at > prev.at); // 복습한 뒤 또 놓쳤으면 처음부터
   const box = knew ? Math.min((fresh ? 0 : prev.box) + 1, INTERVALS.length - 1) : 0;
-  return { ...(state || {}), [card.id]: { box, at: now, due: now + INTERVALS[box] * DAY } };
+  // 아직 볼 날이 안 된 카드를 "모든 카드 다시 보기"로 또 넘긴 것은 간격을 늘리지 않는다 — 하루에 다섯 바퀴 돌면 모두 30일 뒤로 갔다.
+  if (knew && !fresh && now < prev.due) return { ...state };
+  // 간격은 날짜로 센다 — 누른 시각 + 24시간이면 다음 날 조금 일찍 왔을 때 카드가 안 나왔다.
+  return { ...(state || {}), [card.id]: { box, at: now, due: box ? addDays(now, INTERVALS[box]) : now } };
 }
 
 /** 다음에 볼 때를 사람 말로. */
@@ -176,7 +184,7 @@ export function nextText(card, state, now = Date.now()) {
   if (card.fixed) return "최근 면담에서 챙김";
   const s = state && state[card.id];
   if (isDue(card, state, now)) return s ? "오늘 다시" : "아직 안 봄";
-  const days = Math.ceil((s.due - now) / DAY);
+  const days = Math.round((dayStart(s.due) - dayStart(now)) / DAY);
   return days <= 1 ? "내일" : `${days}일 뒤`;
 }
 

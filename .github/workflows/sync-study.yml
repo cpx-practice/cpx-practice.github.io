@@ -96,4 +96,10 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-hosting.yml --ref main -R "$GITHUB_REPOSITORY"
+        # 한 번 실패하면 다음 시간 실행은 "이미 최신"으로 끝나 옛 자료가 남는다 — 몇 번 더 부른다.
+        run: |
+          for i in 1 2 3; do
+            gh workflow run deploy-hosting.yml --ref main -R "$GITHUB_REPOSITORY" && exit 0
+            sleep 20
+          done
+          exit 1

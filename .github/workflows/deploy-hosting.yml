@@ -27,18 +27,22 @@ jobs:
         with:
           node-version: 22
 
+      # 깨진 채점 코드가 그대로 학생 화면에 나가지 않게 배포 전에 테스트한다(2026-12-23). 워커 저장소와 견주는 테스트는
+      # 여기 워커가 없어 건너뛴다 — 두 저장소를 차례로 합치는 동안 배포가 막히지 않게 일부러 나란히 받지 않았다.
+      - name: Test
+        run: node --test
+
       - uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       # cpxpert.web.app/medmantle/ (메드맨틀)은 메드맨틀 저장소가 배포한다. 여기서 docs/ 만 올리면 그게 지워지므로
-      # 지금 배포돼 있는 메드맨틀 파일을 받아 같이 올린다. 아직 메드맨틀을 올린 적이 없으면(404) 그냥 넘어간다.
+      # 지금 배포돼 있는 메드맨틀 파일을 받아 같이 올린다. 못 받으면(404 포함) 멀쩡한 게임을 지우지 않게 배포를 멈춘다.
       - name: Keep MedMantle files
         run: |
           mkdir -p docs/medmantle
           for f in index.html config.js; do
             code=$(curl -s -o "docs/medmantle/$f" -w '%{http_code}' "https://cpxpert.web.app/medmantle/$f")
-            if [ "$code" = "404" ]; then echo "메드맨틀이 아직 없음 — 건너뜀"; rm -rf docs/medmantle; exit 0; fi
             if [ "$code" != "200" ]; then echo "메드맨틀 파일 $f 를 받지 못함 ($code) — 지우지 않으려고 배포를 멈춤"; exit 1; fi
           done
           size=$(stat -c %s docs/medmantle/index.html)
